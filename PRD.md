@@ -1,0 +1,120 @@
+# Frenzy: product requirements
+
+Made by frennn. Last updated 7 December 2026.
+
+## What it is
+
+A web lobby of short 3D multiplayer games for a small group of close people: a crush and best friends, up to 5 players. One person opens a room, shares a link, and everyone plays from their phone. A player on their own can play against bots.
+
+## Why
+
+The goal is bonding and shared memories, so the games are an excuse to laugh and talk together. Most party games online are built for larger groups or for a keyboard. Frenzy is built for a handful of people on phones.
+
+## Who it is for
+
+- Groups of 2 to 5 who already know each other.
+- One person alone, practising or waiting for friends, playing against bots.
+- Playing together in one place or on a call.
+- On phones first; laptops also work.
+- Indonesian speakers by default, with English available.
+
+## Principles
+
+1. **Easy to start.** Enter a name, share a link, play. No install and no sign-up.
+2. **Few rules.** A game is explained in three short steps and learned in the first round.
+3. **Short rounds.** About 4 minutes, so losing never stings and "one more" is easy.
+4. **Works with 2.** Every game must be fun with two players.
+5. **Phone-first.** Everything is usable with one thumb on a small screen.
+
+## Top priorities
+
+This is a game, so three qualities come before features. When they conflict with anything else, they win.
+
+1. **Latency.** Your own actions respond instantly; other players look smooth.
+2. **Speed.** The lobby and each game load quickly on a phone, and games run at a steady frame rate.
+3. **Availability.** The room is there when the group wants to play, and a dropped connection does not end the game.
+
+Targets, to be confirmed by measuring on real phones:
+
+| Quality | Target |
+|---|---|
+| Your own input shows on screen | Same frame, without waiting for the server |
+| Round trip to the server from Indonesia | Under 80 ms on a good connection |
+| Lobby usable after opening the link, on 4G | Under 2 seconds |
+| Game playable after the host presses start, on 4G | Under 5 seconds |
+| Frame rate on a mid-range phone | 60 frames per second, never below 30 |
+| First player of the evening | No wait for a sleeping server |
+| A dropped player | Back in the same game within 30 seconds, automatically |
+
+## What a session looks like
+
+1. The host opens Frenzy and enters a name.
+2. The host shares the room link.
+3. Friends open the link, enter a name, and appear in the room.
+4. Everyone votes for a game; the host starts one.
+5. They play a round, see the result, and return to the lobby.
+
+## Group size rules
+
+- **A room holds at most 5 people.** A sixth person cannot join.
+- **A game's maximum is a hard limit.** People and bots together never exceed it. If the group is too big for a game, that game cannot be started.
+- **Bots fill empty seats.** When the group is below a game's minimum, or leaves a team incomplete, bots take the missing seats, as long as the total stays within the game's maximum.
+- **Solo play is allowed.** One person can start any game; bots take every other seat the game needs.
+
+Example: a game played in pairs with a maximum of 4. Two or four people play as they are. One or three people play with one bot. Five people cannot play it, because completing the pairs would need six seats.
+
+## Requirements
+
+### Lobby
+
+| # | Requirement | Status |
+|---|---|---|
+| L1 | List the games with name, player range, length, a one-line description and status | Done, with placeholder games |
+| L2 | Show how to play each game in up to three steps | Done |
+| L3 | Account settings: name, theme (system, light, dark), language (Indonesian, English) | Done |
+| L4 | Indonesian by default; all interface text in both languages | Done |
+| L5 | Say how many bots will join a game for the current group | Done, from a manual group-size picker |
+| L6 | Dim a game the group is too big for, and say its limit | Done |
+| L7 | Vote for a game | Done, saved in one browser only |
+| L8 | A room link that puts everyone who opens it in the same room, up to 5 people | Not built |
+| L9 | Show who is in the room; group size comes from who joined | Not built |
+| L10 | Votes are shared across the room | Not built |
+| L11 | The host starts a game and everyone enters it together, with bots seated | Not built |
+| L12 | A player who drops can rejoin the same room and game | Not built |
+
+When L9 is built, the manual group-size picker is removed.
+
+### Every game
+
+The games themselves are not chosen yet; the lobby shows placeholders. Each game must meet these:
+
+- 1 to 5 people, about 4 minutes, with bots making up the minimum the game needs.
+- 3D, with touch controls on phones and keyboard controls on laptops.
+- Follows the group size rules above. Every game needs a bot, since anyone can play solo.
+- The server decides the game state; phones only send inputs, so players cannot drift out of sync or cheat.
+- Meets the targets under Top priorities on a mid-range phone over mobile data from Indonesia.
+- Shows each player their connection quality, so lag is not mistaken for a bug.
+- Ends on a result screen, then returns everyone to the lobby.
+
+### Privacy
+
+No personal data beyond a display name, which stays in the browser.
+
+## Out of scope for now
+
+- Accounts, passwords and profiles.
+- Public rooms, matchmaking and playing with strangers.
+- Chat, voice and video: players are together or already on a call.
+- A recap card and saved keepsakes. These come after the first two games work.
+
+## How we know it works
+
+- A group goes from opening the link to playing in under a minute.
+- Nobody needs the rules explained twice.
+- The group plays more than one round without being asked.
+
+## Open questions
+
+1. **Which games to build first.**
+2. **Phone controls**: an on-screen joystick, or tap where you want to go.
+3. **Portrait or landscape** for the games on phones.
