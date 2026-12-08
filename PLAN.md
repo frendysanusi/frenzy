@@ -6,8 +6,11 @@ Last updated 7 December 2026. Requirements are in [PRD.md](PRD.md).
 
 ```
 npm install
-npm run dev        # lobby at http://localhost:5173
+npm run dev:server # game server on port 2567
+npm run dev        # lobby at http://localhost:5173, in a second terminal
 npm run build      # type-check, then build to web/dist
+npm test           # rule tests
+npm run test:e2e   # lobby tests in a browser; first run: npx playwright install chromium
 ```
 
 ## Tech stack
@@ -19,13 +22,13 @@ npm run build      # type-check, then build to web/dist
 | Packages | npm workspaces | In use |
 | Game rendering | Three.js | Milestone 3 |
 | Physics | Rapier | When a game needs it |
-| Real-time server | Colyseus on Node | Milestone 2 |
-| Data | None; rooms live in server memory | Milestone 2 |
-| Transport | WebSocket | Milestone 2 |
+| Real-time server | Colyseus 0.18 on Node, run from TypeScript with no build step | In use |
+| Data | None; rooms live in server memory | In use |
+| Transport | WebSocket | In use |
 | Hosting | To be decided: a static site for the lobby and an always-on game server near the players | Milestone 5 |
-| Tests | Vitest for game rules; Playwright for the lobby | From milestone 2 |
+| Tests | Vitest for game rules; Playwright for the lobby | In use |
 
-Colyseus and Rapier have not been tried yet. Check each one's current docs at the start of its milestone.
+Rapier has not been tried yet. Check its current docs at the start of its milestone.
 
 ## Engineering rules
 
@@ -71,16 +74,21 @@ frenzy/
   package.json          workspaces and top-level scripts
   shared/               code used by both the lobby and the server
     src/games.ts        the game catalogue, its types and the group size rules
+    src/room.ts         what a room holds and the messages a lobby sends it
   web/                  the lobby (and later the game screens)
     index.html
     public/             logo and tab icon
     src/
       App.tsx           lobby page and its state
-      components/       GameCard, GameSheet, SettingsDialog, Modal, Segment
+      components/       GameCard, GameSheet, Roster, SettingsDialog, Modal, Segment
       lib/i18n.ts       interface text, Indonesian and English
       lib/storage.ts    browser-saved settings and the room code
+      lib/room.ts       the connection to the room
       styles.css
-  server/               added in milestone 2
+  server/               the game server
+    src/index.ts        starts Colyseus
+    src/LobbyRoom.ts    one room per room code: players, votes, the game in progress
+  e2e/                  lobby tests that run in a browser
 ```
 
 To add a game to the lobby, add an entry to `shared/src/games.ts` with its text in both languages.
@@ -91,7 +99,7 @@ To add a game to the lobby, add an entry to `shared/src/games.ts` with its text 
 
 The lobby lists placeholder games, with settings for name, theme and language. Everything is saved in one browser; the room link does not connect people yet.
 
-### 2. Real rooms
+### 2. Real rooms (done)
 
 Covers PRD requirements L8 to L12.
 
@@ -106,6 +114,8 @@ Covers PRD requirements L8 to L12.
 - Automatic reconnection with a 30 second seat hold, and a connection indicator in the lobby.
 
 Done when two phones opening the same link see each other and each other's votes.
+
+The lobby finds the server on the same host at port 2567; set `VITE_SERVER_URL` to point it elsewhere. Starting a game is built and rule-tested but cannot be seen until a game is ready.
 
 ### 3. First game
 

@@ -76,3 +76,7 @@ export function botsNeeded(game: Game, players: number) {
 /** A game can run only if people and bots together stay within its limit. */
 export const fitsGroup = (game: Game, players: number) =>
   players + botsNeeded(game, players) <= game.maxPlayers;
+
+/** A game can be started once it is built and the group fits it. */
+export const canStart = (game: Game, players: number) =>
+  game.status === "ready" && !!game.url && fitsGroup(game, players);

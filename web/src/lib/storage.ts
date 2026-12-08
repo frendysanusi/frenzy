@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-const read = <T,>(key: string, fallback: T): T => {
+export const read = <T,>(key: string, fallback: T): T => {
   try {
     return (JSON.parse(localStorage.getItem("frenzy:" + key) ?? "null") as T) ?? fallback;
   } catch {
@@ -8,7 +8,7 @@ const read = <T,>(key: string, fallback: T): T => {
   }
 };
 
-const write = (key: string, value: unknown) => {
+export const write = (key: string, value: unknown) => {
   try {
     localStorage.setItem("frenzy:" + key, JSON.stringify(value));
   } catch {}
@@ -24,12 +24,14 @@ export function useStored<T>(key: string, fallback: T) {
   return [value, set] as const;
 }
 
+const LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ";
+export const freshCode = () =>
+  Array.from({ length: 4 }, () => LETTERS[Math.floor(Math.random() * LETTERS.length)]).join("");
+
 /** The room code from the invite link, else the last one used, else a new one. */
 export function roomCode() {
-  const letters = "ABCDEFGHJKMNPQRSTUVWXYZ";
-  const fresh = () => Array.from({ length: 4 }, () => letters[Math.floor(Math.random() * letters.length)]).join("");
   const fromLink = new URLSearchParams(location.search).get("room");
-  const code = (fromLink || read("room", "") || fresh()).toUpperCase().slice(0, 6);
+  const code = (fromLink || read("room", "") || freshCode()).toUpperCase().slice(0, 6);
   write("room", code);
   return code;
 }

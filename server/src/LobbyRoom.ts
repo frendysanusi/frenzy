@@ -1,0 +1,84 @@
+import { type Client, Room, ServerError } from "@colyseus/core";
+import { type SchemaType, schema, t } from "@colyseus/schema";
+import { GAMES, ROOM_FULL, ROOM_MAX, SEAT_HOLD, botsNeeded, canStart, cleanName } from "@frenzy/shared";
+
+const Player = schema(
+  {
+    name: t.string(),
+    host: t.boolean(),
+    connected: t.boolean(),
+    votes: t.array("string"),
+  },
+  "Player"
+);
+
+const LobbyState = schema(
+  {
+    players: t.map(Player),
+    game: t.string().default(""),
+    bots: t.uint8().default(0),
+  },
+  "LobbyState"
+);
+
+/** One room per room code. It holds who is here, their votes and the game in progress. */
+export class LobbyRoom extends Room<{ state: SchemaType<typeof LobbyState> }> {
+  state = new LobbyState();
+
+  onCreate() {
+    this.onMessage("vote", (client, gameId: unknown) => {
+      const votes = this.state.players.get(client.sessionId)?.votes;
+      if (!votes || !GAMES.some((g) => g.id === gameId)) return;
+      const at = votes.indexOf(gameId as string);
+      if (at < 0) votes.push(gameId as string);
+      else votes.splice(at, 1);
+    });
+
+    this.onMessage("name", (client, name: unknown) => {
+      const player = this.state.players.get(client.sessionId);
+      if (player && cleanName(name)) player.name = cleanName(name);
+    });
+
+    this.onMessage("start", (client, gameId: unknown) => {
+      const game = GAMES.find((g) => g.id === gameId);
+      const seats = this.state.players.size;
+      if (!this.state.players.get(client.sessionId)?.host || !game || !canStart(game, seats)) return;
+      this.state.game = game.id;
+      this.state.bots = botsNeeded(game, seats);
+    });
+  }
+
+  onJoin(client: Client, options?: { name?: unknown }) {
+    // Not `maxClients`: a full room would make the next joiner open a second room with the same code.
+    if (this.state.players.size >= ROOM_MAX) throw new ServerError(ROOM_FULL, "room is full");
+    const name = cleanName(options?.name);
+    if (!name) throw new ServerError(400, "name is required");
+    const player = new Player();
+    player.name = name;
+    player.host = this.state.players.size === 0;
+    player.connected = true;
+    this.state.players.set(client.sessionId, player);
+  }
+
+  onDrop(client: Client) {
+    // A client whose join was refused also lands here; it has no seat to hold.
+    const player = this.state.players.get(client.sessionId);
+    if (!player) return;
+    player.connected = false;
+    this.allowReconnection(client, SEAT_HOLD);
+  }
+
+  onReconnect(client: Client) {
+    const player = this.state.players.get(client.sessionId);
+    if (player) player.connected = true;
+  }
+
+  onLeave(client: Client) {
+    const wasHost = this.state.players.get(client.sessionId)?.host;
+    this.state.players.delete(client.sessionId);
+    if (!wasHost) return;
+    const players = [...this.state.players.values()];
+    const next = players.find((p) => p.connected) ?? players[0];
+    if (next) next.host = true;
+  }
+}

@@ -1,24 +1,21 @@
 import { GAMES, type Lang, ROOM_MAX, fitsGroup } from "@frenzy/shared";
 import { useEffect, useRef, useState } from "react";
-import { flushSync } from "react-dom";
 import { GameCard } from "./components/GameCard";
 import { GameSheet } from "./components/GameSheet";
-import { Segment } from "./components/Segment";
+import { Roster } from "./components/Roster";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { TEXT, type Theme } from "./lib/i18n";
-import { roomCode, useStored } from "./lib/storage";
+import { useRoom } from "./lib/room";
+import { freshCode, roomCode, useStored } from "./lib/storage";
 
 const THEME_COLOR = { light: "#fbf5e6", dark: "#0b0914" };
-const SIZES: [number, string][] = Array.from({ length: ROOM_MAX }, (_, i) => [i + 1, String(i + 1)]);
 
 export function App() {
   const [name, setName] = useStored("name", "");
-  const [storedSize, setGroupSize] = useStored("size", 2);
-  const groupSize = Math.min(Math.max(storedSize, 1), ROOM_MAX);
   const [storedLang, setLang] = useStored<Lang>("lang", "id");
   const [theme, setTheme] = useStored<Theme>("theme", "system");
-  const [votes, setVotes] = useStored<string[]>("votes", []);
   const [room] = useState(roomCode);
+  const { status, view, me, send } = useRoom(room, name);
   const [openId, setOpenId] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(!name);
   const [shareState, setShareState] = useState<"share" | "copied" | "copyFail">("share");
@@ -45,13 +42,18 @@ export function App() {
     return () => dark.removeEventListener("change", apply);
   }, [theme]);
 
-  /** `animate` slides the cards to their new places; off when the sheet covers them. */
-  const toggleVote = (id: string, animate = true) => {
-    const next = votes.includes(id) ? votes.filter((v) => v !== id) : [...votes, id];
-    const still = !animate || matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (still || !("startViewTransition" in document)) setVotes(next);
-    else document.startViewTransition(() => flushSync(() => setVotes(next)));
-  };
+  // Until the room answers, the lobby shows this player alone.
+  const players = view?.players ?? (name ? [{ id: "", name, host: false, connected: false, votes: [] }] : []);
+  const self = players.find((p) => p.id === me);
+  const groupSize = Math.max(players.length, 1);
+  const online = status === "online";
+  const votesFor = (id: string) => players.filter((p) => p.votes.includes(id)).length;
+  const voted = (id: string) => !!self?.votes.includes(id);
+
+  const started = GAMES.find((g) => g.id === view?.game);
+  useEffect(() => {
+    if (started?.url) location.href = `${started.url}?room=${room}`;
+  }, [started, room]);
 
   const inviteUrl = () => {
     const url = new URL(location.href);
@@ -80,8 +82,8 @@ export function App() {
     }
   };
 
-  const rank = (id: string, index: number) =>
-    (fitsGroup(GAMES[index], groupSize) ? 0 : 2) + (votes.includes(id) ? 0 : 1);
+  // Games the group fits come first, then the most voted.
+  const rank = (id: string, index: number) => (fitsGroup(GAMES[index], groupSize) ? 0 : ROOM_MAX + 1) - votesFor(id);
   const games = GAMES.map((game, index) => ({ game, index })).sort(
     (a, b) => rank(a.game.id, a.index) - rank(b.game.id, b.index) || a.index - b.index
   );
@@ -131,12 +133,7 @@ export function App() {
         </div>
 
         <div className="bar">
-          <div className="control">
-            <span className="control-label" id="size-label">
-              {t.size}
-            </span>
-            <Segment labelledBy="size-label" options={SIZES} value={groupSize} onChange={setGroupSize} />
-          </div>
+          <Roster players={players} me={me} status={status} t={t} />
           <div className="control invite">
             <span className="control-label">{t.invite}</span>
             <button type="button" className="btn primary nub" onClick={shareLink}>
@@ -151,6 +148,15 @@ export function App() {
           </div>
         </div>
 
+        {status === "full" && (
+          <p className="notice">
+            {t.roomFull(room, ROOM_MAX)}
+            <a className="btn" href={`?room=${freshCode()}`}>
+              {t.newRoom}
+            </a>
+          </p>
+        )}
+
         <div id="game-list" className="grid" tabIndex={-1}>
           {games.map(({ game, index }) => (
             <GameCard
@@ -160,9 +166,11 @@ export function App() {
               lang={lang}
               t={t}
               groupSize={groupSize}
-              voted={votes.includes(game.id)}
+              voted={voted(game.id)}
+              votes={votesFor(game.id)}
+              canVote={online}
               onOpen={() => setOpenId(game.id)}
-              onVote={() => toggleVote(game.id)}
+              onVote={() => send("vote", game.id)}
             />
           ))}
         </div>
@@ -175,9 +183,12 @@ export function App() {
         lang={lang}
         t={t}
         groupSize={groupSize}
-        room={room}
-        voted={!!openGame && votes.includes(openGame.id)}
-        onVote={() => openGame && toggleVote(openGame.id, false)}
+        voted={!!openGame && voted(openGame.id)}
+        votes={openGame ? votesFor(openGame.id) : 0}
+        online={online}
+        isHost={!!self?.host}
+        onVote={() => openGame && send("vote", openGame.id)}
+        onStart={() => openGame && send("start", openGame.id)}
         onClose={() => setOpenId(null)}
       />
 

@@ -24,7 +24,7 @@ Open a room, share the link, play from your phones.
 - Phone-first, with no install and no sign-up
 - Indonesian by default, English available
 
-> **Status:** early. The lobby works in one browser. Shared rooms and the games themselves are not built yet.
+> **Status:** early. Shared rooms work: friends who open the same link see each other and each other's votes. The games themselves are not built yet.
 
 ## Run it
 
@@ -32,7 +32,8 @@ Needs Node.js.
 
 ```bash
 npm install
-npm run dev
+npm run dev:server   # game server
+npm run dev          # lobby, in a second terminal
 ```
 
 Then open http://localhost:5173.
@@ -45,7 +46,7 @@ Then open http://localhost:5173.
 | Lobby | React, Vite, plain CSS | In use |
 | Packages | npm workspaces | In use |
 | 3D | Three.js | Planned |
-| Real-time rooms | Colyseus | Planned |
+| Real-time rooms | Colyseus | In use |
 | Physics | Rapier | Planned |
 
 ## Layout
@@ -53,7 +54,8 @@ Then open http://localhost:5173.
 | Folder | What it holds |
 |---|---|
 | `web/` | The lobby |
-| `shared/` | The game catalogue and group size rules |
+| `shared/` | The game catalogue, group size rules and room types |
+| `server/` | The game server that holds the rooms |
 
 ## Docs
 

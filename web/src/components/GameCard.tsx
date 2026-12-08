@@ -10,6 +10,9 @@ interface Props {
   t: Text;
   groupSize: number;
   voted: boolean;
+  /** How many players in the room want this game. */
+  votes: number;
+  canVote: boolean;
   onOpen: () => void;
   onVote: () => void;
 }
@@ -52,7 +55,17 @@ function Sticker({ lines, kind }: { lines: string[]; kind: string }) {
   );
 }
 
-export function GameCard({ game, index, lang, t, groupSize, voted, onOpen, onVote }: Props) {
+export function VoteLabel({ voted, votes, t }: { voted: boolean; votes: number; t: Text }) {
+  return (
+    <>
+      <span className="heart">{voted ? "♥" : "♡"}</span>
+      {votes > 0 && <b className="vote-n">{votes}</b>}
+      {voted ? t.voted : t.vote}
+    </>
+  );
+}
+
+export function GameCard({ game, index, lang, t, groupSize, voted, votes, canVote, onOpen, onVote }: Props) {
   const fits = fitsGroup(game, groupSize);
   const status = fits ? t.status[game.status] : t.needMax(game.maxPlayers);
   const style = {
@@ -84,11 +97,11 @@ export function GameCard({ game, index, lang, t, groupSize, voted, onOpen, onVot
         type="button"
         className="btn vote"
         aria-pressed={voted}
-        aria-label={voted ? t.unvoteFor(game.name[lang]) : t.voteFor(game.name[lang])}
+        aria-label={`${voted ? t.unvoteFor(game.name[lang]) : t.voteFor(game.name[lang])} (${votes})`}
+        disabled={!canVote}
         onClick={onVote}
       >
-        <span className="heart">{voted ? "♥" : "♡"}</span>
-        {voted ? t.voted : t.vote}
+        <VoteLabel voted={voted} votes={votes} t={t} />
       </button>
     </article>
   );

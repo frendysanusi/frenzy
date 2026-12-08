@@ -1,4 +1,4 @@
-import type { Lang } from "@frenzy/shared";
+import { type Lang, NAME_MAX } from "@frenzy/shared";
 import { useEffect, useState } from "react";
 import { LANGS, type Text, type Theme } from "../lib/i18n";
 import { Modal } from "./Modal";
@@ -42,7 +42,7 @@ export function SettingsDialog({ open, t, name, theme, lang, onName, onTheme, on
             id="name-input"
             name="nickname"
             autoComplete="nickname"
-            maxLength={12}
+            maxLength={NAME_MAX}
             required
             placeholder={t.namePh}
             value={draft}

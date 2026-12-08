@@ -2,10 +2,21 @@
   "name": "frenzy",
   "private": true,
   "type": "module",
-  "workspaces": ["shared", "web"],
+  "workspaces": [
+    "shared",
+    "web",
+    "server"
+  ],
   "scripts": {
-    "dev": "npm run dev -w web",
-    "build": "npm run build -w web",
-    "typecheck": "npm run typecheck -w web"
+    "dev": "npm run dev -w @frenzy/web",
+    "dev:server": "npm run dev -w @frenzy/server",
+    "build": "npm run build -w @frenzy/web",
+    "typecheck": "npm run typecheck -w @frenzy/web -w @frenzy/server",
+    "test": "vitest run --dir shared",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "vitest": "^5.1.2"
   }
 }

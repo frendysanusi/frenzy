@@ -73,16 +73,14 @@ Example: a game played in pairs with a maximum of 4. Two or four people play as 
 | L2 | Show how to play each game in up to three steps | Done |
 | L3 | Account settings: name, theme (system, light, dark), language (Indonesian, English) | Done |
 | L4 | Indonesian by default; all interface text in both languages | Done |
-| L5 | Say how many bots will join a game for the current group | Done, from a manual group-size picker |
+| L5 | Say how many bots will join a game for the current group | Done |
 | L6 | Dim a game the group is too big for, and say its limit | Done |
-| L7 | Vote for a game | Done, saved in one browser only |
-| L8 | A room link that puts everyone who opens it in the same room, up to 5 people | Not built |
-| L9 | Show who is in the room; group size comes from who joined | Not built |
-| L10 | Votes are shared across the room | Not built |
-| L11 | The host starts a game and everyone enters it together, with bots seated | Not built |
-| L12 | A player who drops can rejoin the same room and game | Not built |
-
-When L9 is built, the manual group-size picker is removed.
+| L7 | Vote for a game | Done |
+| L8 | A room link that puts everyone who opens it in the same room, up to 5 people | Done |
+| L9 | Show who is in the room; group size comes from who joined | Done |
+| L10 | Votes are shared across the room | Done |
+| L11 | The host starts a game and everyone enters it together, with bots seated | Built and rule-tested; not seen running until a game is ready |
+| L12 | A player who drops can rejoin the same room and game | Done for the room; the game part comes with the first game |
 
 ### Every game
 
