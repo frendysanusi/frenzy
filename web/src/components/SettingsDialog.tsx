@@ -23,7 +23,7 @@ export function SettingsDialog({ open, t, name, theme, lang, onName, onTheme, on
   }, [open, name]);
 
   return (
-    <Modal open={open} onClose={onClose} className="settings" labelledBy="settings-title">
+    <Modal open={open} onClose={onClose} dismissable={!!name} className="settings" labelledBy="settings-title">
       <form
         className="sheet-body"
         onSubmit={(e) => {
@@ -33,6 +33,7 @@ export function SettingsDialog({ open, t, name, theme, lang, onName, onTheme, on
         }}
       >
         <h2 id="settings-title">{name ? t.settings : t.welcome}</h2>
+        {!name && <p className="meta">{t.welcomeSteps}</p>}
         <div className="control">
           <label className="control-label" htmlFor="name-input">
             {t.nameLabel}
@@ -45,7 +46,10 @@ export function SettingsDialog({ open, t, name, theme, lang, onName, onTheme, on
             required
             placeholder={t.namePh}
             value={draft}
-            onChange={(e) => setDraft(e.target.value)}
+            onChange={(e) => {
+              e.target.setCustomValidity(e.target.value.trim() ? "" : t.nameRequired);
+              setDraft(e.target.value);
+            }}
           />
           <span className="meta">{t.nameHelp}</span>
         </div>
@@ -74,6 +78,11 @@ export function SettingsDialog({ open, t, name, theme, lang, onName, onTheme, on
         <button className="btn primary" type="submit">
           {name ? t.save : t.begin}
         </button>
+        {name && (
+          <button type="button" className="sheet-close" aria-label={t.close} onClick={onClose}>
+            ✕
+          </button>
+        )}
       </form>
     </Modal>
   );

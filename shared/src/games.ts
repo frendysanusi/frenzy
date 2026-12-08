@@ -13,7 +13,13 @@ export interface Game {
   teamSize?: number;
   minutes: number;
   icon: string;
+  /** Image shown in place of `icon`, once the game has real art. */
+  art?: string;
+  /** Outline of the tile behind the art. */
+  shape: "arch" | "blob" | "pill" | "tv";
   accent: string;
+  /** Second colour of the tile gradient in the dark theme. */
+  accent2: string;
   status: GameStatus;
   url?: string;
   blurb: Record<Lang, string>;
@@ -33,7 +39,9 @@ export const GAMES: Game[] = [
     maxPlayers: 5,
     minutes: 4,
     icon: "🎲",
-    accent: "#b79cf0",
+    shape: "arch",
+    accent: "#ff9be6",
+    accent2: "#ff8a1f",
     status: "soon",
     blurb: {
       id: "Semua lawan semua. Game pertama sedang disiapkan.",
@@ -48,7 +56,9 @@ export const GAMES: Game[] = [
     teamSize: 2,
     minutes: 4,
     icon: "🤝",
-    accent: "#f0c04a",
+    shape: "blob",
+    accent: "#8fd3ff",
+    accent2: "#7b5cff",
     status: "soon",
     blurb: {
       id: "Main berpasangan. Kalau ganjil, bot ikut main.",
