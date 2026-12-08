@@ -70,7 +70,7 @@ Example: a game played in pairs with a maximum of 4. Two or four people play as 
 
 | # | Requirement | Status |
 |---|---|---|
-| L1 | List the games with name, player range, length, a one-line description and status | Done; the second game is still a placeholder |
+| L1 | List the games with name, player range, length, a one-line description and status | Done |
 | L2 | Show how to play each game in up to three steps | Done |
 | L3 | Account settings: name, theme (system, light, dark), language (Indonesian, English) | Done |
 | L4 | Indonesian by default; all interface text in both languages | Done |
@@ -85,7 +85,7 @@ Example: a game played in pairs with a maximum of 4. Two or four people play as 
 
 ### Every game
 
-The first game is Oshikura (see below). Each game must meet these:
+The games are Oshikura and Mikoshi (see below). Each game must meet these:
 
 - 1 to 5 people, about 4 minutes, with bots making up the minimum the game needs.
 - 3D, with touch controls on phones and keyboard controls on laptops.
@@ -123,6 +123,15 @@ Everyone is a daruma doll on a floating ring at night. Roll and dash to bump the
 
 Not built yet: sound, and something to do after being knocked out.
 
+### Mikoshi
+
+Everyone carries one portable festival shrine down a lantern-lit street. It is the co-op counterpart to Oshikura: the team wins or loses together.
+
+- 2 to 5 players; bots hold empty corners.
+- The shrine moves by the average of everyone's steering. Pulling apart, or knocking into walls and drums, tilts it; at full tilt it drops for a moment and costs a point.
+- Tap "Wasshoi!" within about half a second of each other for a burst of speed.
+- Three streets of up to 60 seconds, each narrower and more winding. The team scores offerings collected, plus a bonus for reaching the gate and for time left. The total earns one to three stars.
+
 ## Open questions
 
-1. **Which game to build second.** PLAN.md prefers a co-op game.
+1. **Which game to build third**, and whether the pairs format (teams of two) gets a game.

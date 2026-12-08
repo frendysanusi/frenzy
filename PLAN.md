@@ -75,7 +75,10 @@ frenzy/
   shared/               code used by both the lobby and the server
     src/games.ts        the game catalogue, its types and the group size rules
     src/room.ts         what a room holds and the messages a lobby sends it
+    src/match.ts        what every game shares: tick, phases, inputs, and the rules interface
     src/oshikura.ts     Oshikura's rules: the step function, scoring and the bot
+    src/mikoshi.ts      Mikoshi's rules: the street, carrying, tilt, wasshoi, scoring and the bot
+    src/rules.ts        every playable game's rules, by id
   web/                  the lobby (and later the game screens)
     index.html
     public/             logo and tab icon
@@ -85,12 +88,14 @@ frenzy/
       lib/i18n.ts       interface text, Indonesian and English
       lib/storage.ts    browser-saved settings and the room code
       lib/room.ts       the connection to the room
-      games/oshikura/   the game screen, its 3D scene and its prediction
+      games/            GameScreen (controls, HUD, results, sound), prediction, shared scene art
+      games/oshikura/   Oshikura's scene and its kit for the game screen
+      games/mikoshi/    Mikoshi's scene and its kit
       styles.css
   server/               the game server
     src/index.ts        starts Colyseus
     src/LobbyRoom.ts    one room per room code: players, votes, the game in progress
-    src/Oshikura.ts     runs a match inside the room on a fixed tick
+    src/Match.ts        runs a match of any game inside the room on a fixed tick
   e2e/                  lobby tests that run in a browser
 ```
 
@@ -135,7 +140,9 @@ Oshikura. The game runs inside the lobby room, so one connection carries both an
 
 Done when 1 to 5 phones can play a full match, with bots filling in, and return to the lobby.
 
-### 4. Second game
+### 4. Second game (built; not yet measured on phones)
+
+Mikoshi, a co-op carry. Adding a game now means three things: its rules in `shared/` (implementing `MatchRules`), its scene and kit under `web/src/games/`, and a catalogue entry.
 
 Same steps as milestone 3. Prefer a co-op game, to balance a competitive first one.
 

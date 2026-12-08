@@ -1,15 +1,4 @@
-import {
-  type Hit,
-  type Input,
-  type OshikuraSnap,
-  PHASES,
-  type Phase,
-  type World,
-  packInput,
-  step,
-  unpackInput,
-  unpackWorld,
-} from "@frenzy/shared";
+import { type Input, type MatchRules, type MatchSnap, PHASES, type Phase, packInput, unpackInput } from "@frenzy/shared";
 
 /** How many unanswered inputs to keep; beyond this the connection has stalled. */
 const PENDING_MAX = 45;
@@ -18,40 +7,42 @@ const PENDING_MAX = 45;
  * This phone's guess at the present. The server's snapshots are slightly old, so each one is
  * taken as the truth and the inputs it has not applied yet are replayed on top.
  */
-export class Prediction {
+export class Prediction<World, Event> {
   world: World | null = null;
   phase: Phase = "countdown";
   /** Ticks until the phase ends. */
   left = 0;
   private me: number;
+  private rules: MatchRules<World, Event>;
   private inputs: Input[] = [];
   private pending: { seq: number; input: Input }[] = [];
   private seq = 0;
 
   /** `me` is this phone's seat, or -1 when it is only watching. */
-  constructor(me: number) {
+  constructor(me: number, rules: MatchRules<World, Event>) {
     this.me = me;
+    this.rules = rules;
   }
 
-  onSnap(snap: OshikuraSnap) {
-    const world = unpackWorld(snap.world);
+  onSnap(snap: MatchSnap) {
+    const world = this.rules.unpack(snap.world);
     this.world = world;
     this.phase = PHASES[snap.phase];
     this.left = snap.left;
-    this.inputs = world.bodies.map((_, i) => unpackInput(snap.inputs, i * 3));
+    this.inputs = Array.from({ length: snap.inputs.length / 3 }, (_, i) => unpackInput(snap.inputs, i * 3));
     this.pending = this.pending.filter((p) => p.seq > snap.ack);
     if (this.phase !== "play") return;
     for (const { input } of this.pending) {
       this.inputs[this.me] = input;
-      step(world, this.inputs);
+      this.rules.step(world, this.inputs);
     }
   }
 
-  /** Applies this tick's input at once. Returns what to send, and the bumps to show. */
-  tick(input: Input): { message: number[]; hits: Hit[] } | null {
+  /** Applies this tick's input at once. Returns what to send, and the events to show. */
+  tick(input: Input): { message: number[]; events: Event[] } | null {
     if (!this.world || this.phase !== "play") return null;
     this.left--;
-    if (this.me < 0) return { message: [], hits: step(this.world, this.inputs) };
+    if (this.me < 0) return { message: [], events: this.rules.step(this.world, this.inputs) };
 
     // Step with the rounded values the server will see, so both sides agree.
     const packed = packInput(input);
@@ -59,6 +50,6 @@ export class Prediction {
     this.pending.push({ seq: ++this.seq, input: sent });
     if (this.pending.length > PENDING_MAX) this.pending.shift();
     this.inputs[this.me] = sent;
-    return { message: [this.seq, ...packed], hits: step(this.world, this.inputs) };
+    return { message: [this.seq, ...packed], events: this.rules.step(this.world, this.inputs) };
   }
 }

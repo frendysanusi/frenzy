@@ -1,13 +1,15 @@
-import { BUMP_MIN, type Hit, type Input, type OshikuraInfo, type OshikuraSnap, type Phase, ROUNDS, TICK_RATE } from "@frenzy/shared";
+import { type Input, type MatchInfo, type MatchSnap, type Phase, ROUNDS, TICK_RATE } from "@frenzy/shared";
 import type { Room } from "@colyseus/sdk";
 import { useEffect, useRef, useState } from "react";
-import type { Text } from "../../lib/i18n";
-import { useStored } from "../../lib/storage";
-import { SEAT_COLORS, createScene } from "./scene";
-import { playBump, playFall, unlockSound } from "./sfx";
-import { Prediction } from "./sim";
+import type { Text } from "../lib/i18n";
+import { useStored } from "../lib/storage";
+import { SEAT_COLORS } from "./art";
+import type { GameKit, Hud } from "./kit";
+import { Prediction } from "./prediction";
+import { unlockSound } from "./sfx";
 
-interface Props {
+interface Props<World, Event> {
+  kit: GameKit<World, Event>;
   room: Room;
   /** This phone's id in the room. */
   me: string;
@@ -28,7 +30,8 @@ const KEYS: Record<string, [number, number]> = {
   KeyS: [0, 1],
 };
 
-export default function Oshikura({ room, me, t }: Props) {
+/** The screen every game is played on: canvas, controls, score, results and sound. */
+export function GameScreen<World, Event>({ kit, room, me, t }: Props<World, Event>) {
   const stage = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const stick = useRef<HTMLSpanElement>(null);
@@ -39,8 +42,8 @@ export default function Oshikura({ room, me, t }: Props) {
   const [sound, setSound] = useStored("sound", true);
   const soundOn = useRef(sound);
   soundOn.current = sound;
-  const [info, setInfo] = useState<OshikuraInfo | null>(null);
-  const [hud, setHud] = useState({ phase: "countdown" as Phase, seconds: 3, alive: [] as boolean[], canDash: true, delay: 0 });
+  const [info, setInfo] = useState<MatchInfo | null>(null);
+  const [hud, setHud] = useState<Hud & { phase: Phase; seconds: number; delay: number }>({ phase: "countdown", seconds: 3, delay: 0, out: [], ready: true });
   const seats = info?.seats ?? [];
   const mine = seats.findIndex((s) => s.id === me);
 
@@ -62,7 +65,7 @@ export default function Oshikura({ room, me, t }: Props) {
   // which a player who did not press Start has not made yet, so it also waits for one.
   useEffect(() => {
     if (!sound) return;
-    const music = new Audio("/audio/oshikura.m4a");
+    const music = new Audio(kit.music);
     music.loop = true;
     music.volume = 0.45;
     const play = () => {
@@ -80,25 +83,26 @@ export default function Oshikura({ room, me, t }: Props) {
       removeEventListener("keydown", play);
       document.removeEventListener("visibilitychange", quiet);
     };
-  }, [sound]);
+  }, [sound, kit]);
 
   useEffect(() => {
     const [area, view] = [stage.current, canvas.current];
     if (!seats.length || !area || !view) return;
-    const scene = createScene(view, seats.length, matchMedia("(prefers-reduced-motion: reduce)").matches);
-    const sim = new Prediction(mine);
-    const stopSnaps = room.onMessage("snap", (snap: OshikuraSnap) => sim.onSnap(snap));
+    const scene = kit.createScene(view, seats.length, matchMedia("(prefers-reduced-motion: reduce)").matches);
+    const sim = new Prediction(mine, kit.rules);
+    const stopSnaps = room.onMessage("snap", (snap: MatchSnap) => sim.onSnap(snap));
+    const watch = kit.watch?.();
 
-    // A bump is shown once, whether this phone predicted it or the server reported it first.
+    // An event is shown once, whether this phone predicted it or the server reported it first.
     const shown = new Map<number, number>();
-    const bump = (hit: Hit) => {
-      const pair = hit.a * 8 + hit.b;
-      if (hit.power < BUMP_MIN || performance.now() - (shown.get(pair) ?? -1000) < 300) return;
-      shown.set(pair, performance.now());
-      scene.hit(hit);
-      if (soundOn.current) playBump(Math.min(hit.power / 12, 1));
+    const show = (event: Event) => {
+      const key = kit.eventKey(event);
+      if (performance.now() - (shown.get(key) ?? -1000) < 300) return;
+      shown.set(key, performance.now());
+      scene.event(event);
+      if (soundOn.current) kit.hear(event);
     };
-    const stopHits = room.onMessage("hits", (hits: Hit[]) => hits.forEach(bump));
+    const stopEvents = room.onMessage("events", (events: Event[]) => events.forEach(show));
 
     const fit = () => scene.resize(area.clientWidth, area.clientHeight);
     const watcher = new ResizeObserver(fit);
@@ -168,8 +172,6 @@ export default function Oshikura({ room, me, t }: Props) {
     addEventListener("pointerup", onUp);
     addEventListener("pointercancel", onUp);
 
-    /** Who was standing on the last frame, to notice the moment someone falls. */
-    const standing: boolean[] = [];
     let frame = 0;
     let last = performance.now();
     let owed = 0;
@@ -183,14 +185,10 @@ export default function Oshikura({ room, me, t }: Props) {
         const out = sim.tick(read());
         if (!out) continue;
         if (out.message.length) room.send("in", out.message);
-        out.hits.forEach(bump);
+        out.events.forEach(show);
       }
       if (sim.world) {
-        sim.world.bodies.forEach((body, i) => {
-          // `out` is 0 for a seat whose player left before the round; that is not a fall.
-          if (standing[i] && !body.alive && body.out > 0 && soundOn.current) playFall(i === mine);
-          standing[i] = body.alive;
-        });
+        watch?.(sim.world, mine, soundOn.current);
         scene.render(sim.world, mine, dt, sim.phase === "play" ? owed : 0);
         const [width, height] = [area.clientWidth, area.clientHeight];
         tags.current.forEach((tag, i) => {
@@ -202,12 +200,10 @@ export default function Oshikura({ room, me, t }: Props) {
       }
       if (now - hudAt > 100) {
         hudAt = now;
-        const bodies = sim.world?.bodies ?? [];
         setHud({
+          ...(sim.world ? kit.hud(sim.world, mine, t) : { out: [], ready: false }),
           phase: sim.phase,
           seconds: Math.max(Math.ceil(sim.left / TICK_RATE), 0),
-          alive: bodies.map((b) => b.alive),
-          canDash: bodies[mine]?.dash === 0,
           delay: delay.current,
         });
       }
@@ -218,7 +214,7 @@ export default function Oshikura({ room, me, t }: Props) {
     return () => {
       cancelAnimationFrame(frame);
       stopSnaps();
-      stopHits();
+      stopEvents();
       watcher.disconnect();
       removeEventListener("keydown", onKey);
       removeEventListener("keyup", onKey);
@@ -229,9 +225,10 @@ export default function Oshikura({ room, me, t }: Props) {
       removeEventListener("pointercancel", onUp);
       scene.dispose();
     };
-  }, [room, seats.length, mine]);
+  }, [room, kit, seats.length, mine]);
 
-  const o = t.osh;
+  const g = t.game;
+  const text = kit.text(t);
   const { phase } = hud;
   const round = (info?.round ?? 0) + 1;
   const all = seats.map((seat, i) => ({
@@ -246,31 +243,39 @@ export default function Oshikura({ room, me, t }: Props) {
   const rank = (by: "score" | "gained") =>
     [...all].sort((a, b) => b[by] - a[by]).map((seat) => ({ ...seat, place: 1 + all.filter((s) => s[by] > seat[by]).length }));
   const byScore = rank("score");
-  const fell = phase === "play" && mine >= 0 && hud.alive[mine] === false;
+  const team = info?.scores[0] ?? 0;
+  const stars = kit.stars?.(team) ?? 0;
   const connection = hud.delay < 90 ? "good" : hud.delay < 200 ? "fair" : "poor";
 
   return (
     <div className="osh" ref={stage}>
-      <canvas ref={canvas} aria-label={o.scene} />
+      <canvas ref={canvas} aria-label={text.scene} />
 
       <header className="osh-top">
-        <span className="osh-pill">{o.round(round, ROUNDS)}</span>
+        <span className="osh-pill">{g.round(round, ROUNDS)}</span>
         {phase === "play" && <span className="osh-pill osh-clock">{hud.seconds}</span>}
-        <span className={`osh-pill osh-delay is-${connection}`} title={o.delay}>
+        {phase === "play" && hud.tally && <span className="osh-pill osh-tally">{hud.tally}</span>}
+        <span className={`osh-pill osh-delay is-${connection}`} title={g.delay}>
           {hud.delay} ms
         </span>
-        <button type="button" className="osh-pill osh-sound" aria-pressed={sound} aria-label={o.sound} onClick={() => setSound(!sound)}>
+        <button type="button" className="osh-pill osh-sound" aria-pressed={sound} aria-label={g.sound} onClick={() => setSound(!sound)}>
           {sound ? "♪" : <s>♪</s>}
         </button>
       </header>
 
       <ul className="osh-scores">
-        {byScore.map((seat) => (
-          <li key={seat.i} className={phase !== "podium" && hud.alive[seat.i] === false ? "is-out" : ""} style={{ "--seat": SEAT_COLORS[seat.i] } as React.CSSProperties}>
+        {kit.coop && (
+          <li className="osh-team">
+            <span>{g.team}</span>
+            <strong>{team}</strong>
+          </li>
+        )}
+        {(kit.coop ? all : byScore).map((seat) => (
+          <li key={seat.i} className={phase !== "podium" && hud.out[seat.i] ? "is-out" : ""} style={{ "--seat": SEAT_COLORS[seat.i] } as React.CSSProperties}>
             <b />
             <span>{seat.name}</span>
-            <strong>{seat.score}</strong>
-            {hud.alive[seat.i] === false && <span className="sr">{o.out}</span>}
+            {!kit.coop && <strong>{seat.score}</strong>}
+            {hud.out[seat.i] && <span className="sr">{g.out}</span>}
           </li>
         ))}
       </ul>
@@ -288,21 +293,33 @@ export default function Oshikura({ room, me, t }: Props) {
       ))}
 
       <div className="osh-centre" role="status">
-        {!info && <p className="osh-note">{o.loading}</p>}
+        {!info && <p className="osh-note">{g.loading}</p>}
         {info && phase === "countdown" && (
           <>
-            <p className="osh-note">{o.round(round, ROUNDS)}</p>
+            <p className="osh-note">{g.round(round, ROUNDS)}</p>
             <p className="osh-count" key={hud.seconds}>
-              {hud.seconds || o.go}
+              {hud.seconds || g.go}
             </p>
-            <p className="osh-note">{mine < 0 ? o.watching : matchMedia("(pointer: coarse)").matches ? o.hintTouch : o.hintKeys}</p>
+            <p className="osh-note">{mine < 0 ? g.watching : matchMedia("(pointer: coarse)").matches ? text.hintTouch : text.hintKeys}</p>
           </>
         )}
-        {fell && <p className="osh-note">{o.fell}</p>}
+        {phase === "play" && hud.note && <p className="osh-note">{hud.note}</p>}
         {info && (phase === "roundEnd" || phase === "podium") && (
           <div className="osh-card">
-            <h2>{phase === "podium" ? o.final : o.roundDone(round)}</h2>
-            <ol>
+            <h2>{phase === "podium" ? g.final : g.roundDone(round)}</h2>
+            {kit.coop && (
+              <p className="osh-total">
+                {phase === "podium" ? (
+                  <>
+                    <span aria-label={g.stars(stars)}>{"★".repeat(stars) + "☆".repeat(3 - stars)}</span>
+                    {g.points(team)}
+                  </>
+                ) : (
+                  `+${info.gained[0] ?? 0}`
+                )}
+              </p>
+            )}
+            <ol hidden={kit.coop}>
               {(phase === "podium" ? byScore : rank("gained")).map((seat) => (
                 <li
                   key={seat.i}
@@ -315,24 +332,30 @@ export default function Oshikura({ room, me, t }: Props) {
                     {seat.name}
                     {seat.i === mine && ` (${t.you})`}
                   </span>
-                  {phase === "podium" ? <strong>{o.points(seat.score)}</strong> : seat.gained > 0 && <strong>+{seat.gained}</strong>}
+                  {phase === "podium" ? <strong>{g.points(seat.score)}</strong> : seat.gained > 0 && <strong>+{seat.gained}</strong>}
                 </li>
               ))}
             </ol>
-            {phase === "podium" && <p className="osh-note">{o.backIn(hud.seconds)}</p>}
+            {phase === "podium" && <p className="osh-note">{g.backIn(hud.seconds)}</p>}
           </div>
         )}
       </div>
 
+      {phase === "play" && hud.meter !== undefined && (
+        <span className="osh-pill osh-meter" role="meter" aria-label={text.meter} aria-valuenow={Math.round(hud.meter * 100)} aria-valuemin={0} aria-valuemax={100}>
+          {text.meter}
+          <i style={{ "--level": hud.meter } as React.CSSProperties} />
+        </span>
+      )}
       <span className="osh-stick" ref={stick} hidden aria-hidden="true" />
       {mine >= 0 && (
         <button
           type="button"
           className="osh-dash"
-          disabled={phase !== "play" || !hud.canDash || fell}
+          disabled={phase !== "play" || !hud.ready}
           onPointerDown={() => (dashNow.current = true)}
         >
-          {o.dash}
+          {text.action}
         </button>
       )}
     </div>

@@ -1,11 +1,8 @@
 import {
-  ACESFilmicToneMapping,
   AdditiveBlending,
   BufferAttribute,
   BufferGeometry,
-  CanvasTexture,
   CircleGeometry,
-  Color,
   ConeGeometry,
   CylinderGeometry,
   DirectionalLight,
@@ -21,99 +18,17 @@ import {
   Points,
   PointsMaterial,
   RingGeometry,
-  SRGBColorSpace,
   Scene,
   SphereGeometry,
   Sprite,
   SpriteMaterial,
   TorusGeometry,
-  BoxGeometry,
   Vector3,
-  WebGLRenderer,
 } from "three";
 import { DASH_TICKS, type Hit, type World, radiusAt, shrinkWarning } from "@frenzy/shared";
+import { SEAT_COLORS, buildTorii, createDoll, createRenderer, createSparks, disposeScene, glowTexture, lanternPaper, paint, skyTexture } from "../art";
 
-export const SEAT_COLORS = ["#e5484d", "#3b82f6", "#f5b82e", "#22b573", "#b65cff"];
-
-const SPARKS = 200;
 const PETALS = 160;
-
-function paint(width: number, height: number, draw: (c: CanvasRenderingContext2D) => void) {
-  const canvas = document.createElement("canvas");
-  [canvas.width, canvas.height] = [width, height];
-  draw(canvas.getContext("2d")!);
-  const texture = new CanvasTexture(canvas);
-  texture.colorSpace = SRGBColorSpace;
-  return texture;
-}
-
-const glowTexture = () =>
-  paint(64, 64, (c) => {
-    const g = c.createRadialGradient(32, 32, 0, 32, 32, 32);
-    g.addColorStop(0, "#fff");
-    g.addColorStop(0.35, "#ffffff99");
-    g.addColorStop(1, "#ffffff00");
-    c.fillStyle = g;
-    c.fillRect(0, 0, 64, 64);
-  });
-
-/** A daruma's paint, wrapped around a sphere with the face looking down +Z. */
-const darumaTexture = (color: string) =>
-  paint(512, 256, (c) => {
-    c.fillStyle = color;
-    c.fillRect(0, 0, 512, 256);
-    c.fillStyle = "#00000022";
-    c.fillRect(0, 190, 512, 66);
-
-    c.translate(128, 92);
-    c.scale(1.18, 1.18);
-    c.fillStyle = "#fdebd2";
-    c.beginPath();
-    c.ellipse(0, 0, 74, 56, 0, 0, Math.PI * 2);
-    c.fill();
-    c.strokeStyle = "#f5c542";
-    c.lineWidth = 6;
-    c.stroke();
-
-    c.strokeStyle = c.fillStyle = "#2a1a1a";
-    c.lineCap = "round";
-    for (const side of [-1, 1]) {
-      c.lineWidth = 11;
-      c.beginPath();
-      c.moveTo(side * 54, -22);
-      c.quadraticCurveTo(side * 32, -46, side * 10, -28);
-      c.stroke();
-      c.fillStyle = "#fff";
-      c.beginPath();
-      c.arc(side * 30, 2, 17, 0, Math.PI * 2);
-      c.fill();
-      c.lineWidth = 5;
-      c.stroke();
-      c.fillStyle = "#2a1a1a";
-      c.beginPath();
-      c.arc(side * 27, 4, 8, 0, Math.PI * 2);
-      c.fill();
-      c.lineWidth = 6;
-      c.beginPath();
-      c.moveTo(side * 34, 30);
-      c.quadraticCurveTo(side * 54, 36, side * 60, 50);
-      c.stroke();
-    }
-    c.lineWidth = 7;
-    c.beginPath();
-    c.moveTo(-20, 32);
-    c.quadraticCurveTo(0, 46, 20, 32);
-    c.stroke();
-
-    c.strokeStyle = "#f5c542";
-    c.lineWidth = 9;
-    for (const [x1, y1, x2, y2] of [[0, 74, 0, 118], [-20, 88, 20, 88], [-14, 106, 14, 106]]) {
-      c.beginPath();
-      c.moveTo(x1, y1);
-      c.lineTo(x2, y2);
-      c.stroke();
-    }
-  });
 
 const ringTexture = () =>
   paint(512, 512, (c) => {
@@ -145,19 +60,6 @@ const ringTexture = () =>
     }
   });
 
-const skyTexture = () =>
-  paint(8, 512, (c) => {
-    const g = c.createLinearGradient(0, 0, 0, 512);
-    g.addColorStop(0, "#0a0826");
-    g.addColorStop(0.2, "#2b1560");
-    g.addColorStop(0.34, "#7a2f7c");
-    g.addColorStop(0.42, "#e0668a");
-    g.addColorStop(0.46, "#2a1a66");
-    g.addColorStop(1, "#0c0a2a");
-    c.fillStyle = g;
-    c.fillRect(0, 0, 8, 512);
-  });
-
 interface Doll {
   holder: Group;
   tilt: Group;
@@ -174,10 +76,7 @@ interface Doll {
 
 /** The night ring. Everything is built in code, so the game needs no model or image files. */
 export function createScene(canvas: HTMLCanvasElement, seats: number, calm: boolean) {
-  const renderer = new WebGLRenderer({ canvas, antialias: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-  renderer.toneMapping = ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.15;
+  const renderer = createRenderer(canvas);
 
   const scene = new Scene();
   scene.background = skyTexture();
@@ -264,42 +163,14 @@ export function createScene(canvas: HTMLCanvasElement, seats: number, calm: bool
   scene.add(warning);
 
   // A torii gate behind the ring.
-  const gate = new Group();
-  const red = new MeshStandardMaterial({ color: "#d8362c", roughness: 0.6 });
-  const black = new MeshStandardMaterial({ color: "#1c1420", roughness: 0.7 });
-  for (const side of [-1, 1]) {
-    const pillar = new Mesh(new CylinderGeometry(0.55, 0.65, 13, 16), red);
-    pillar.position.set(side * 6.2, 6.5, 0);
-    gate.add(pillar);
-  }
-  const beams: [number, number, number, number, MeshStandardMaterial][] = [
-    [17.5, 0.9, 13.4, 1.3, red],
-    [18.6, 0.55, 14.1, 1.5, black],
-    [14, 0.75, 10.4, 0.9, red],
-  ];
-  for (const [width, height, y, depth, material] of beams) {
-    const beam = new Mesh(new BoxGeometry(width, height, depth), material);
-    beam.position.y = y;
-    gate.add(beam);
-  }
+  const gate = buildTorii();
   gate.scale.setScalar(1.25);
   gate.position.set(0, -7, -(7 + seats * 0.8) - 14);
   scene.add(gate);
 
   // Paper lanterns drifting around the ring.
   const lanterns: { group: Group; phase: number; height: number }[] = [];
-  const paper = new MeshBasicMaterial({
-    map: paint(64, 128, (c) => {
-      const g = c.createLinearGradient(0, 0, 0, 128);
-      g.addColorStop(0, "#ff8a2a");
-      g.addColorStop(0.5, "#ffe2a0");
-      g.addColorStop(1, "#ff7a1f");
-      c.fillStyle = g;
-      c.fillRect(0, 0, 64, 128);
-      c.fillStyle = "#c4501466";
-      for (let y = 10; y < 128; y += 14) c.fillRect(0, y, 64, 2);
-    }),
-  });
+  const paper = lanternPaper();
   const lanternShape = new SphereGeometry(0.75, 16, 12);
   const capShape = new CylinderGeometry(0.24, 0.24, 0.2, 12);
   const capPaint = new MeshBasicMaterial({ color: "#6a2416" });
@@ -323,7 +194,6 @@ export function createScene(canvas: HTMLCanvasElement, seats: number, calm: bool
     scene.add(group);
   }
 
-  const dollShape = new SphereGeometry(1, 32, 24);
   const shadowShape = new CircleGeometry(1.05, 24);
   const shadowPaint = new MeshBasicMaterial({ color: "#000", transparent: true, opacity: 0.28, depthWrite: false });
   const dolls: Doll[] = [];
@@ -331,11 +201,7 @@ export function createScene(canvas: HTMLCanvasElement, seats: number, calm: bool
     const holder = new Group();
     const tilt = new Group();
     const turn = new Group();
-    const body = new Mesh(dollShape, new MeshStandardMaterial({ map: darumaTexture(SEAT_COLORS[i % SEAT_COLORS.length]), roughness: 0.45 }));
-    body.scale.set(1, 1.06, 1);
-    body.position.y = 1.02;
-    // Tipped back a little, so the face reads from the camera above.
-    body.rotation.x = -0.5;
+    const body = createDoll(SEAT_COLORS[i % SEAT_COLORS.length]);
     turn.add(body);
     tilt.add(turn);
     holder.add(tilt);
@@ -355,30 +221,9 @@ export function createScene(canvas: HTMLCanvasElement, seats: number, calm: bool
   scene.add(mark, arrow);
 
   // Sparks for bumps, dashes and splashes share one pool.
-  const sparkSpots = new Float32Array(SPARKS * 3).fill(-999);
-  const sparkTints = new Float32Array(SPARKS * 3);
-  const sparkMoves = new Float32Array(SPARKS * 3);
-  const sparkLives = new Float32Array(SPARKS);
-  const sparkShape = new BufferGeometry();
-  sparkShape.setAttribute("position", new BufferAttribute(sparkSpots, 3));
-  sparkShape.setAttribute("color", new BufferAttribute(sparkTints, 3));
-  const sparks = new Points(sparkShape, new PointsMaterial({ size: 0.7, map: glow, vertexColors: true, transparent: true, blending: AdditiveBlending, depthWrite: false }));
-  sparks.frustumCulled = false;
-  scene.add(sparks);
-  let nextSpark = 0;
-  const tint = new Color();
-  function spark(x: number, y: number, z: number, color: string, count: number, speed: number, life: number) {
-    tint.set(color);
-    for (let n = 0; n < count; n++) {
-      const i = nextSpark++ % SPARKS;
-      const angle = Math.random() * Math.PI * 2;
-      const pace = speed * (0.4 + Math.random() * 0.6);
-      sparkSpots.set([x, y, z], i * 3);
-      sparkMoves.set([Math.cos(angle) * pace, Math.random() * speed * 0.6, Math.sin(angle) * pace], i * 3);
-      sparkTints.set([tint.r, tint.g, tint.b], i * 3);
-      sparkLives[i] = life;
-    }
-  }
+  const sparks = createSparks(glow);
+  scene.add(sparks.points);
+  const { spark } = sparks;
 
   const petalSpots = new Float32Array(PETALS * 3);
   for (let i = 0; i < PETALS; i++) petalSpots.set([(Math.random() - 0.5) * 60, Math.random() * 30 - 6, (Math.random() - 0.5) * 50 - 5], i * 3);
@@ -420,7 +265,7 @@ export function createScene(canvas: HTMLCanvasElement, seats: number, calm: bool
     resize,
 
     /** A bump: sparks where it landed, a wobble for both dolls, and a nudge of the camera. */
-    hit(hit: Hit) {
+    event(hit: Hit) {
       const force = Math.min(hit.power / 12, 1);
       spark(hit.x, 1.1, hit.y, "#ffe08a", 6 + Math.round(force * 14), 4 + force * 9, 0.45);
       for (const i of [hit.a, hit.b]) if (dolls[i]) dolls[i].wobble = 0.25 + force * 0.5;
@@ -500,18 +345,7 @@ export function createScene(canvas: HTMLCanvasElement, seats: number, calm: bool
         arrow.rotation.y = time * 2;
       }
 
-      for (let i = 0; i < SPARKS; i++) {
-        if (sparkLives[i] <= 0) continue;
-        sparkLives[i] -= dt;
-        if (sparkLives[i] <= 0) {
-          sparkSpots[i * 3 + 1] = -999;
-          continue;
-        }
-        sparkMoves[i * 3 + 1] -= 9 * dt;
-        for (let k = 0; k < 3; k++) sparkSpots[i * 3 + k] += sparkMoves[i * 3 + k] * dt;
-      }
-      sparkShape.attributes.position.needsUpdate = true;
-      sparkShape.attributes.color.needsUpdate = true;
+      sparks.update(dt);
 
       if (!calm) {
         for (let i = 0; i < PETALS; i++) {
@@ -543,19 +377,7 @@ export function createScene(canvas: HTMLCanvasElement, seats: number, calm: bool
       return { x: ((spot.x + 1) / 2) * width, y: ((1 - spot.y) / 2) * height };
     },
 
-    dispose() {
-      scene.traverse((thing) => {
-        const mesh = thing as Mesh;
-        mesh.geometry?.dispose();
-        for (const material of [mesh.material].flat()) {
-          (material as MeshBasicMaterial | undefined)?.map?.dispose();
-          material?.dispose();
-        }
-      });
-      (scene.background as CanvasTexture).dispose();
-      glow.dispose();
-      renderer.dispose();
-    },
+    dispose: () => disposeScene(scene, renderer),
   };
 }
 

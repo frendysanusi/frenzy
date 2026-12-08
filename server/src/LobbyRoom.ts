@@ -1,7 +1,7 @@
 import { type Client, Room, ServerError } from "@colyseus/core";
 import { type SchemaType, schema, t } from "@colyseus/schema";
-import { GAMES, OSHIKURA, ROOM_FULL, ROOM_MAX, SEAT_HOLD, type StartRequest, botLevels, canStart, cleanName } from "@frenzy/shared";
-import { Oshikura } from "./Oshikura.ts";
+import { GAMES, MATCH_RULES, ROOM_FULL, ROOM_MAX, SEAT_HOLD, type StartRequest, botLevels, canStart, cleanName } from "@frenzy/shared";
+import { Match } from "./Match.ts";
 
 const Player = schema(
   {
@@ -26,7 +26,7 @@ const LobbyState = schema(
 export class LobbyRoom extends Room<{ state: SchemaType<typeof LobbyState> }> {
   state = new LobbyState();
   /** The match in progress, if any. */
-  private match?: Oshikura;
+  private match?: Match<unknown, unknown>;
 
   onCreate() {
     // A phone sends about 30 inputs a second while playing.
@@ -48,13 +48,13 @@ export class LobbyRoom extends Room<{ state: SchemaType<typeof LobbyState> }> {
     this.onMessage("start", (client, request: Partial<StartRequest> | null) => {
       const game = GAMES.find((g) => g.id === request?.game);
       const seats = this.state.players.size;
-      if (this.state.game || !this.state.players.get(client.sessionId)?.host || !game || !canStart(game, seats)) return;
+      const playable = game && MATCH_RULES[game.id] && canStart(game, seats);
+      if (this.state.game || !this.state.players.get(client.sessionId)?.host || !game || !playable) return;
       const bots = botLevels(game, seats, request?.bots);
       this.state.game = game.id;
       this.state.bots = bots.length;
-      if (game.id !== OSHIKURA) return;
       const players = [...this.state.players.entries()].map(([id, p]) => ({ id, name: p.name }));
-      this.match = new Oshikura(this, players, bots, () => {
+      this.match = new Match(this, MATCH_RULES[game.id], players, bots, () => {
         this.match = undefined;
         this.state.game = "";
         this.state.bots = 0;

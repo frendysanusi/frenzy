@@ -24,7 +24,7 @@ Open a room, share the link, play from your phones.
 - Phone-first, with no install and no sign-up
 - Indonesian by default, English available
 
-> **Status:** early. Shared rooms work, and the first game, Oshikura, is playable: bump the other daruma dolls off a shrinking ring.
+> **Status:** early. Shared rooms work and two games are playable: Oshikura (bump the other daruma dolls off a shrinking ring) and Mikoshi (carry a festival shrine to the gate together).
 
 ## Run it
 
@@ -64,6 +64,7 @@ Then open http://localhost:5173.
 
 ## Credits
 
+- Music in Mikoshi: "Menu Music" by wipics, from [OpenGameArt](https://opengameart.org/content/menu-music-2), released under CC0.
 - Music in Oshikura: "Samurai" by TAD, from [OpenGameArt](https://opengameart.org/content/samurai), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Re-encoded to AAC.
 - Display font: Fredoka, SIL Open Font License.
 

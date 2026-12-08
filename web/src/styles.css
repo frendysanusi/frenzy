@@ -313,12 +313,20 @@ img.art-obj { width: 82cqw; }
   display: flex; align-items: center; gap: 8px; pointer-events: none;
 }
 .osh-pill {
-  padding: 5px 13px; border: 1px solid #ffffff33; border-radius: 99px; background: #0b0914b3;
+  padding: 5px 13px; border: 1px solid #ffffff33; border-radius: 99px; background: #0b0914b3; white-space: nowrap;
   font: 600 15px var(--display); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
 }
 .osh-clock { min-width: 46px; text-align: center; font-variant-numeric: tabular-nums; }
 .osh-delay { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-2); }
 .osh-delay::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--green); }
+.osh-meter {
+  position: absolute; left: max(18px, env(safe-area-inset-left)); bottom: max(46px, calc(env(safe-area-inset-bottom) + 20px));
+  display: flex; align-items: center; gap: 10px; width: min(230px, calc(100% - 150px)); pointer-events: none;
+}
+.osh-meter i { flex: 1; height: 12px; border-radius: 99px; background: linear-gradient(90deg, #ff5a36 calc(var(--level) * 100%), #ffffff33 0); }
+.osh-team { padding-left: 12px !important; border-color: #ffd23f99 !important; }
+.osh-total { margin: 0 0 12px; font: 700 34px var(--display); }
+.osh-total span { display: block; font-size: 40px; letter-spacing: .12em; color: #ffd23f; }
 .osh-sound { width: 44px; height: 44px; padding: 0; color: #fff; font-size: 20px; pointer-events: auto; }
 .osh-sound[aria-pressed="false"] { color: var(--ink-3); }
 .osh-delay.is-fair::before { background: var(--amber); }

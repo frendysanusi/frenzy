@@ -2,16 +2,12 @@
 // the game, and on every phone, which uses them to predict it. `step` therefore avoids anything
 // engines may round differently (no trig, no exp), and takes no randomness.
 
+import { IDLE, type Input, type MatchRules, TICK_RATE, waver } from "./match.ts";
 import type { BotLevel } from "./room.ts";
 
 export const OSHIKURA = "oshikura";
 
-export const TICK_RATE = 30;
-export const ROUNDS = 3;
 export const ROUND_TICKS = 60 * TICK_RATE;
-export const COUNTDOWN_TICKS = 3 * TICK_RATE;
-export const ROUND_END_TICKS = 3.5 * TICK_RATE;
-export const PODIUM_TICKS = 10 * TICK_RATE;
 
 export const BODY_R = 1;
 export const DASH_TICKS = 2 * TICK_RATE;
@@ -57,13 +53,6 @@ export interface World {
   bodies: Body[];
 }
 
-/** Steering in [-1, 1] on each axis, and whether dash is held. */
-export interface Input {
-  x: number;
-  y: number;
-  dash: boolean;
-}
-
 export interface Hit {
   a: number;
   b: number;
@@ -75,11 +64,6 @@ export interface Hit {
 
 /** Closing speed below which a bump is only two bodies leaning on each other: no sound, no sparks. */
 export const BUMP_MIN = 2.5;
-
-export type Phase = "countdown" | "play" | "roundEnd" | "podium";
-export const PHASES: Phase[] = ["countdown", "play", "roundEnd", "podium"];
-
-export const IDLE: Input = { x: 0, y: 0, dash: false };
 
 /** The ring is larger for more players, so a duel and a crowd are equally tight. */
 export const startRadius = (players: number) => 7 + 0.8 * players;
@@ -201,11 +185,6 @@ function compare(a: Body, b: Body) {
 export const roundPoints = (world: World) =>
   world.bodies.map((a) => world.bodies.filter((b) => compare(a, b) < 0).length);
 
-/** A repeatable value in [-1, 1], so bots waver without the server needing randomness. */
-function waver(a: number, b: number) {
-  return ((Math.imul(Math.imul(a, 73856093) ^ Math.imul(b, 19349663), 2654435761) >>> 0) / 2 ** 31) - 1;
-}
-
 /**
  * How each level plays. A bot has the same body and speed as a player; only its choices differ.
  * `guard`: the share of the safe radius beyond which it backs off the edge. `drive`: how hard it
@@ -268,43 +247,21 @@ export function unpackWorld(packed: number[]): World {
   return { tick: packed[0], r0: packed[1], bodies };
 }
 
-/** Inputs travel as [x, y, dash] with the axes in hundredths, so both sides step with identical values. */
-export const packInput = (input: Input) => [Math.round(input.x * 100), Math.round(input.y * 100), input.dash ? 1 : 0];
-
-/** Reads an input from a phone, trusting nothing about it. */
-export function unpackInput(packed: unknown, at = 0): Input {
-  const list = Array.isArray(packed) ? packed : [];
-  const axis = (value: unknown) => (Number.isFinite(value) ? Math.max(-100, Math.min(100, value as number)) / 100 : 0);
-  return { x: axis(list[at]), y: axis(list[at + 1]), dash: list[at + 2] === 1 };
-}
-
-/** What a phone needs to draw the game around the world itself. */
-export interface OshikuraSeat {
-  /** The player's id in the room, or "" for a bot. */
-  id: string;
-  name: string;
-  /** Set for a bot. */
-  level?: BotLevel;
-}
-
-export interface OshikuraInfo {
-  seats: OshikuraSeat[];
-  round: number;
-  /** Total points so far, by seat. */
-  scores: number[];
-  /** Points from the round just played, by seat; empty before the first result. */
-  gained: number[];
-}
-
-/** One update of the game, sent to each phone several times a second. */
-export interface OshikuraSnap {
-  /** Index into `PHASES`. */
-  phase: number;
-  /** Ticks until the phase ends. */
-  left: number;
-  /** The last input of this phone the server has applied. */
-  ack: number;
-  world: number[];
-  /** Each seat's current input, packed end to end, so phones can predict the others. */
-  inputs: number[];
-}
+/** Oshikura as the match runner and the phones' prediction see it. */
+export const oshikuraRules: MatchRules<World, Hit> = {
+  roundTicks: ROUND_TICKS,
+  create: createWorld,
+  // Soft contact is left out, so only real bumps are shown and heard.
+  step: (world, inputs) => step(world, inputs).filter((hit) => hit.power >= BUMP_MIN),
+  tick: (world) => world.tick,
+  over: roundOver,
+  points: roundPoints,
+  bot: botInput,
+  // `out` is the tick the body left; at the start of a round that is 0, which marks a seat that never played it.
+  drop(world, seat) {
+    const body = world.bodies[seat];
+    if (body.alive) Object.assign(body, { alive: false, out: world.tick });
+  },
+  pack: packWorld,
+  unpack: unpackWorld,
+};

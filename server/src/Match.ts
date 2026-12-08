@@ -1,28 +1,20 @@
 import type { Client, Room } from "@colyseus/core";
 import {
   BOT_NAME,
-  BUMP_MIN,
   type BotLevel,
   COUNTDOWN_TICKS,
   IDLE,
   type Input,
-  type OshikuraInfo,
-  type OshikuraSnap,
+  type MatchInfo,
+  type MatchRules,
+  type MatchSnap,
   PHASES,
   PODIUM_TICKS,
   type Phase,
   ROUNDS,
   ROUND_END_TICKS,
-  ROUND_TICKS,
   TICK_RATE,
-  type World,
-  botInput,
-  createWorld,
   packInput,
-  packWorld,
-  roundOver,
-  roundPoints,
-  step,
   unpackInput,
 } from "@frenzy/shared";
 
@@ -43,9 +35,10 @@ interface Seat {
   ack: number;
 }
 
-/** One match of Oshikura inside a room: three rounds, then a podium, then `onEnd`. */
-export class Oshikura {
+/** One match of a game inside a room: three rounds of its rules, then a podium, then `onEnd`. */
+export class Match<World, Event> {
   private seats: Seat[];
+  private rules: MatchRules<World, Event>;
   private world: World;
   private phase: Phase = "countdown";
   private left = COUNTDOWN_TICKS;
@@ -60,8 +53,15 @@ export class Oshikura {
   private room: Room;
   private onEnd: () => void;
 
-  constructor(room: Room, players: { id: string; name: string }[], bots: BotLevel[], onEnd: () => void) {
+  constructor(
+    room: Room,
+    rules: MatchRules<World, Event>,
+    players: { id: string; name: string }[],
+    bots: BotLevel[],
+    onEnd: () => void
+  ) {
     this.room = room;
+    this.rules = rules;
     this.onEnd = onEnd;
     const all: Pick<Seat, "id" | "name" | "level">[] = [
       ...players,
@@ -69,7 +69,7 @@ export class Oshikura {
     ];
     this.seats = all.map((p) => ({ ...p, queue: [], input: IDLE, ack: 0 }));
     this.scores = this.seats.map(() => 0);
-    this.world = createWorld(this.seats.length, 0);
+    this.world = rules.create(this.seats.length, 0);
     this.timer = setInterval(() => this.catchUp(), TICK_MS / 2);
     this.announce();
   }
@@ -80,7 +80,7 @@ export class Oshikura {
 
   /** Sends the seats, round and scores to one phone, or to everyone. */
   announce(client?: Client) {
-    const info: OshikuraInfo = {
+    const info: MatchInfo = {
       seats: this.seats.map(({ id, name, level }) => ({ id, name, level })),
       round: this.round,
       scores: this.scores,
@@ -111,13 +111,12 @@ export class Oshikura {
     seat.input = IDLE;
   }
 
-  /** A player who has left for good is knocked out, and the seat no longer plays. */
+  /** A player who has left for good is taken out of play. */
   remove(sessionId: string) {
     const at = this.seats.findIndex((s) => s.id === sessionId);
     if (at < 0) return;
     this.idle(sessionId);
-    const body = this.world.bodies[at];
-    if (body.alive) Object.assign(body, { alive: false, out: this.world.tick });
+    this.rules.drop(this.world, at);
     this.gone.add(at);
     if (this.seats.every((seat, i) => !seat.id || this.gone.has(i))) this.finish();
   }
@@ -135,18 +134,18 @@ export class Oshikura {
     this.left--;
     if (this.phase === "play") {
       const inputs = this.seats.map((seat, i) => {
-        if (!seat.id) return (seat.input = botInput(this.world, i, seat.level));
+        if (!seat.id) return (seat.input = this.rules.bot(this.world, i, seat.level ?? "normal"));
         const next = seat.queue.shift();
         if (next) [seat.input, seat.ack] = [next.input, next.seq];
         return seat.input;
       });
-      // Phones show the bumps they predict at once; this makes sure none is missed.
-      const bumps = step(this.world, inputs).filter((hit) => hit.power >= BUMP_MIN);
-      if (bumps.length) this.room.broadcast("hits", bumps);
-      this.left = ROUND_TICKS - this.world.tick;
-      if (roundOver(this.world)) this.endRound();
+      // Phones show the events they predict at once; this makes sure none is missed.
+      const events = this.rules.step(this.world, inputs);
+      if (events.length) this.room.broadcast("events", events);
+      this.left = this.rules.roundTicks - this.rules.tick(this.world);
+      if (this.rules.over(this.world)) this.endRound();
     } else if (this.left <= 0) {
-      if (this.phase === "countdown") this.enter("play", ROUND_TICKS);
+      if (this.phase === "countdown") this.enter("play", this.rules.roundTicks);
       else if (this.phase === "podium") return this.finish();
       else if (this.round + 1 < ROUNDS) this.nextRound();
       else this.enter("podium", PODIUM_TICKS);
@@ -162,7 +161,7 @@ export class Oshikura {
   }
 
   private endRound() {
-    this.gained = roundPoints(this.world);
+    this.gained = this.rules.points(this.world);
     this.scores = this.scores.map((score, i) => score + this.gained[i]);
     this.enter("roundEnd", ROUND_END_TICKS);
     this.announce();
@@ -170,8 +169,8 @@ export class Oshikura {
 
   private nextRound() {
     this.round++;
-    this.world = createWorld(this.seats.length, this.round);
-    for (const i of this.gone) Object.assign(this.world.bodies[i], { alive: false, out: 0 });
+    this.world = this.rules.create(this.seats.length, this.round);
+    for (const i of this.gone) this.rules.drop(this.world, i);
     this.enter("countdown", COUNTDOWN_TICKS);
     this.announce();
   }
@@ -182,10 +181,10 @@ export class Oshikura {
   }
 
   private broadcast() {
-    const world = packWorld(this.world);
+    const world = this.rules.pack(this.world);
     const inputs = this.seats.flatMap((seat) => packInput(seat.input));
     for (const client of this.room.clients) {
-      const snap: OshikuraSnap = {
+      const snap: MatchSnap = {
         phase: PHASES.indexOf(this.phase),
         left: this.left,
         ack: this.seats.find((s) => s.id === client.sessionId)?.ack ?? 0,

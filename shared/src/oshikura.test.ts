@@ -1,22 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { BOT_LEVELS, type BotLevel } from "./room.ts";
+import { IDLE, type Input, TICK_RATE, packInput, unpackInput } from "./match.ts";
 import {
   BODY_R,
-  IDLE,
-  type Input,
   ROUND_TICKS,
   SHRINK_WARN_TICKS,
-  TICK_RATE,
   botInput,
   createWorld,
-  packInput,
   packWorld,
   radiusAt,
   roundOver,
   roundPoints,
   shrinkWarning,
   step,
-  unpackInput,
   unpackWorld,
 } from "./oshikura.ts";
 

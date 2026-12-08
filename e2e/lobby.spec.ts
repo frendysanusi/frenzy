@@ -1,11 +1,22 @@
-import { type Browser, type Page, expect, test } from "@playwright/test";
+import { type Browser, type BrowserContext, type BrowserContextOptions, type Page, expect, test } from "@playwright/test";
+
+// Every window a test opens is closed when it ends; a game left running would slow the tests after it.
+const opened: BrowserContext[] = [];
+async function newContext(browser: Browser, options?: BrowserContextOptions) {
+  const context = await browser.newContext(options);
+  opened.push(context);
+  return context;
+}
+test.afterEach(async () => {
+  for (const context of opened.splice(0)) await context.close();
+});
 
 // A new room per test, so seats held from an earlier run never leak in.
 const newCode = () => Array.from({ length: 6 }, () => "ABCDEFGHJKMNPQRSTUVWXYZ"[Math.floor(Math.random() * 23)]).join("");
 
 /** Opens the lobby as a returning player on their own phone. */
 async function open(browser: Browser, name: string, code: string) {
-  const context = await browser.newContext();
+  const context = await newContext(browser);
   await context.addInitScript((n) => localStorage.setItem("frenzy:name", JSON.stringify(n)), name);
   const page = await context.newPage();
   await page.goto(`/?room=${code}`);
@@ -27,9 +38,9 @@ test("two phones on one link see each other, their votes and a rename", async ({
   await expect(budi.locator(".seat.is-me .seat-name")).toHaveText("Budi");
   await expect(budi.locator(".conn")).toHaveText("Terhubung");
 
-  await budi.getByRole("button", { name: /^Pilih Game 2/ }).click();
+  await budi.getByRole("button", { name: /^Pilih Mikoshi/ }).click();
   const top = ana.locator(".card").first();
-  await expect(top.locator(".card-title")).toHaveText("Game 2");
+  await expect(top.locator(".card-title")).toHaveText("Mikoshi");
   await expect(top.locator(".vote-n")).toHaveText("1");
   await expect(top.locator(".vote")).toHaveAttribute("aria-pressed", "false");
   await expect(budi.locator(".card").first().locator(".vote")).toHaveAttribute("aria-pressed", "true");
@@ -96,7 +107,7 @@ test("a dropped phone is shown as away, then comes back by itself", async ({ bro
 });
 
 test("the lobby still opens and says so when the game server is unreachable", async ({ browser }) => {
-  const context = await browser.newContext();
+  const context = await newContext(browser);
   await context.addInitScript(() => localStorage.setItem("frenzy:name", JSON.stringify("Ana")));
   await context.route(/:2567\//, (route) => route.abort());
   const page = await context.newPage();

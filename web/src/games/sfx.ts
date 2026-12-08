@@ -88,3 +88,40 @@ export function playFall(mine: boolean) {
   sink.start(now + 0.5);
   sink.stop(now + 1.2);
 }
+
+/** One plain note. `at` is seconds from now. */
+function note(pitch: number, at: number, length: number, level: number, shape: OscillatorType = "sine") {
+  if (!audio) return;
+  const start = audio.currentTime + at;
+  const tone = audio.createOscillator();
+  const loud = audio.createGain();
+  tone.type = shape;
+  tone.frequency.setValueAtTime(pitch, start);
+  loud.gain.setValueAtTime(level, start);
+  loud.gain.exponentialRampToValueAtTime(0.001, start + length);
+  tone.connect(loud).connect(audio.destination);
+  tone.start(start);
+  tone.stop(start + length + 0.02);
+}
+
+/** A bright two-note chime for picking something up. */
+export function playChime() {
+  if (audio?.state !== "running") return;
+  note(1320, 0, 0.12, 0.16);
+  note(1760, 0.06, 0.2, 0.16);
+}
+
+/** "Was-shoi!": two rising notes over a thump, for a heave made together. */
+export function playHeave() {
+  if (audio?.state !== "running") return;
+  playBump(0.9);
+  note(330, 0, 0.16, 0.22, "triangle");
+  note(494, 0.14, 0.3, 0.26, "triangle");
+}
+
+/** A short rising run for reaching the gate. */
+export function playFanfare() {
+  if (audio?.state !== "running") return;
+  [523, 659, 784, 1047].forEach((pitch, i) => note(pitch, i * 0.11, 0.32, 0.2, "triangle"));
+}
+

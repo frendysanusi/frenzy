@@ -1,9 +1,20 @@
-import { type Browser, type Page, expect, test } from "@playwright/test";
+import { type Browser, type BrowserContext, type BrowserContextOptions, type Page, expect, test } from "@playwright/test";
+
+// Every window a test opens is closed when it ends; a game left running would slow the tests after it.
+const opened: BrowserContext[] = [];
+async function newContext(browser: Browser, options?: BrowserContextOptions) {
+  const context = await browser.newContext(options);
+  opened.push(context);
+  return context;
+}
+test.afterEach(async () => {
+  for (const context of opened.splice(0)) await context.close();
+});
 
 const newCode = () => Array.from({ length: 6 }, () => "ABCDEFGHJKMNPQRSTUVWXYZ"[Math.floor(Math.random() * 23)]).join("");
 
 async function open(browser: Browser, name: string, code: string) {
-  const context = await browser.newContext();
+  const context = await newContext(browser);
   await context.addInitScript((n) => localStorage.setItem("frenzy:name", JSON.stringify(n)), name);
   const page = await context.newPage();
   const errors: string[] = [];
@@ -121,7 +132,7 @@ test("one person plays against a bot, by touch", async ({ browser }) => {
 });
 
 test("it also fits a laptop, with the keyboard", async ({ browser }) => {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false });
+  const context = await newContext(browser, { viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false });
   await context.addInitScript(() => localStorage.setItem("frenzy:name", JSON.stringify("Ana")));
   const page = await context.newPage();
   await page.goto(`/?room=${newCode()}`);

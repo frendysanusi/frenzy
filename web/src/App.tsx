@@ -1,4 +1,4 @@
-import { type BotLevel, GAMES, type Lang, OSHIKURA, ROOM_MAX, botLevels, fitsGroup } from "@frenzy/shared";
+import { type BotLevel, GAMES, type Lang, ROOM_MAX, botLevels, fitsGroup } from "@frenzy/shared";
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { GameCard } from "./components/GameCard";
 import { GameSheet } from "./components/GameSheet";
@@ -8,8 +8,11 @@ import { TEXT, type Theme } from "./lib/i18n";
 import { useRoom } from "./lib/room";
 import { freshCode, roomCode, useStored } from "./lib/storage";
 
-// Three.js and the game load only when a match starts, so the lobby stays light.
-const Oshikura = lazy(() => import("./games/oshikura/Oshikura"));
+// Three.js and each game load only when a match starts, so the lobby stays light.
+const SCREENS: Record<string, ReturnType<typeof lazy<typeof import("./games/oshikura").default>>> = {
+  oshikura: lazy(() => import("./games/oshikura")),
+  mikoshi: lazy(() => import("./games/mikoshi")),
+};
 
 const THEME_COLOR = { light: "#fbf5e6", dark: "#0b0914" };
 
@@ -90,10 +93,11 @@ export function App() {
   // The host's last bot setup, as far as it still suits this game and group.
   const bots = openGame ? botLevels(openGame, groupSize, botPick) : [];
 
-  if (view?.game === OSHIKURA && joined) {
+  const Screen = SCREENS[view?.game ?? ""];
+  if (Screen && joined) {
     return (
-      <Suspense fallback={<p className="osh osh-note">{t.osh.loading}</p>}>
-        <Oshikura room={joined} me={me} t={t} />
+      <Suspense fallback={<p className="osh osh-note">{t.game.loading}</p>}>
+        <Screen room={joined} me={me} t={t} />
       </Suspense>
     );
   }

@@ -31,7 +31,7 @@ export interface Game {
 /** A room never holds more people than this. */
 export const ROOM_MAX = 5;
 
-/** The catalogue, in the order the lobby shows it. Placeholders until the first games are chosen. */
+/** The catalogue, in the order the lobby shows it. */
 export const GAMES: Game[] = [
   {
     id: "oshikura",
@@ -55,20 +55,24 @@ export const GAMES: Game[] = [
     },
   },
   {
-    id: "game-2",
-    name: { id: "Game 2", en: "Game 2" },
+    id: "mikoshi",
+    name: { id: "Mikoshi", en: "Mikoshi" },
     minPlayers: 2,
-    maxPlayers: 4,
-    teamSize: 2,
+    maxPlayers: 5,
     minutes: 4,
-    icon: "🤝",
+    icon: "⛩️",
+    art: "/art/mikoshi.svg",
     shape: "blob",
     accent: "#8fd3ff",
     accent2: "#7b5cff",
-    status: "soon",
+    status: "ready",
     blurb: {
-      id: "Main berpasangan. Kalau ganjil, bot ikut main.",
-      en: "Played in pairs. A bot joins if the count is odd.",
+      id: "Gotong kuil festival bersama sampai gerbang. Kalau tidak kompak, kuilnya jatuh.",
+      en: "Carry the festival shrine to the gate together. Pull apart and it drops.",
+    },
+    steps: {
+      id: ["Geser ke arah yang sama untuk mengangkat kuil.", "Ambil persembahan, hindari taiko.", "Ketuk Wasshoi! berbarengan untuk melesat."],
+      en: ["Drag the same way to carry the shrine.", "Collect offerings, dodge the drums.", "Tap Wasshoi! together for a burst."],
     },
   },
 ];
