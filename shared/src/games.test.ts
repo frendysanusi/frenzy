@@ -12,7 +12,6 @@ const game = (over: Partial<Game>): Game => ({
   accent: "#fff",
   accent2: "#000",
   status: "ready",
-  url: "/games/test",
   blurb: { id: "", en: "" },
   ...over,
 });
@@ -54,7 +53,6 @@ describe("canStart", () => {
 
   it("does not start a game that is not built yet", () => {
     expect(canStart(game({ status: "soon" }), 2)).toBe(false);
-    expect(canStart(game({ url: undefined }), 2)).toBe(false);
   });
 
   it("does not start a game the group is too big for", () => {

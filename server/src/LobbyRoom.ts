@@ -1,6 +1,7 @@
 import { type Client, Room, ServerError } from "@colyseus/core";
 import { type SchemaType, schema, t } from "@colyseus/schema";
-import { GAMES, ROOM_FULL, ROOM_MAX, SEAT_HOLD, botsNeeded, canStart, cleanName } from "@frenzy/shared";
+import { GAMES, OSHIKURA, ROOM_FULL, ROOM_MAX, SEAT_HOLD, botsNeeded, canStart, cleanName } from "@frenzy/shared";
+import { Oshikura } from "./Oshikura.ts";
 
 const Player = schema(
   {
@@ -24,8 +25,13 @@ const LobbyState = schema(
 /** One room per room code. It holds who is here, their votes and the game in progress. */
 export class LobbyRoom extends Room<{ state: SchemaType<typeof LobbyState> }> {
   state = new LobbyState();
+  /** The match in progress, if any. */
+  private match?: Oshikura;
 
   onCreate() {
+    // A phone sends about 30 inputs a second while playing.
+    this.maxMessagesPerSecond = 90;
+
     this.onMessage("vote", (client, gameId: unknown) => {
       const votes = this.state.players.get(client.sessionId)?.votes;
       if (!votes || !GAMES.some((g) => g.id === gameId)) return;
@@ -42,10 +48,25 @@ export class LobbyRoom extends Room<{ state: SchemaType<typeof LobbyState> }> {
     this.onMessage("start", (client, gameId: unknown) => {
       const game = GAMES.find((g) => g.id === gameId);
       const seats = this.state.players.size;
-      if (!this.state.players.get(client.sessionId)?.host || !game || !canStart(game, seats)) return;
+      if (this.state.game || !this.state.players.get(client.sessionId)?.host || !game || !canStart(game, seats)) return;
       this.state.game = game.id;
       this.state.bots = botsNeeded(game, seats);
+      if (game.id !== OSHIKURA) return;
+      const players = [...this.state.players.entries()].map(([id, p]) => ({ id, name: p.name }));
+      this.match = new Oshikura(this, players, this.state.bots, () => {
+        this.match = undefined;
+        this.state.game = "";
+        this.state.bots = 0;
+      });
     });
+
+    this.onMessage("in", (client, message: unknown) => this.match?.input(client.sessionId, message));
+    this.onMessage("sync", (client) => this.match?.announce(client));
+    this.onMessage("ping", (client, sent: unknown) => client.send("pong", sent));
+  }
+
+  onDispose() {
+    this.match?.stop();
   }
 
   onJoin(client: Client, options?: { name?: unknown }) {
@@ -65,6 +86,7 @@ export class LobbyRoom extends Room<{ state: SchemaType<typeof LobbyState> }> {
     const player = this.state.players.get(client.sessionId);
     if (!player) return;
     player.connected = false;
+    this.match?.idle(client.sessionId);
     this.allowReconnection(client, SEAT_HOLD);
   }
 
@@ -76,6 +98,7 @@ export class LobbyRoom extends Room<{ state: SchemaType<typeof LobbyState> }> {
   onLeave(client: Client) {
     const wasHost = this.state.players.get(client.sessionId)?.host;
     this.state.players.delete(client.sessionId);
+    this.match?.remove(client.sessionId);
     if (!wasHost) return;
     const players = [...this.state.players.values()];
     const next = players.find((p) => p.connected) ?? players[0];

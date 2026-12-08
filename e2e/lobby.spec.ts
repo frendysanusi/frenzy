@@ -63,7 +63,7 @@ test("a reload keeps the seat and the votes, without a duplicate player", async 
   const code = newCode();
   const ana = await open(browser, "Ana", code);
   const budi = await open(browser, "Budi", code);
-  await ana.getByRole("button", { name: /^Pilih Game 1/ }).click();
+  await ana.getByRole("button", { name: /^Pilih Oshikura/ }).click();
   await expect(budi.locator(".vote-n")).toHaveText("1");
 
   await ana.reload();

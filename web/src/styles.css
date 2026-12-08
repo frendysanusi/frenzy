@@ -291,6 +291,90 @@ img.art-obj { width: 82cqw; }
 .settings .segment { display: flex; }
 .settings .segment button { flex: 1; }
 
+/* Oshikura is a night scene in both themes, so its overlay always uses the dark colours. */
+.osh {
+  position: fixed; inset: 0; overflow: hidden; color-scheme: dark; background: #070616; color: var(--ink);
+  touch-action: none; user-select: none; -webkit-user-select: none;
+}
+.osh canvas { display: block; width: 100%; height: 100%; }
+.osh-top {
+  position: absolute; top: max(12px, env(safe-area-inset-top)); left: 12px; right: 12px;
+  display: flex; align-items: center; gap: 8px; pointer-events: none;
+}
+.osh-pill {
+  padding: 5px 13px; border: 1px solid #ffffff33; border-radius: 99px; background: #0b0914b3;
+  font: 600 15px var(--display); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+}
+.osh-clock { min-width: 46px; text-align: center; font-variant-numeric: tabular-nums; }
+.osh-delay { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-2); }
+.osh-delay::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--green); }
+.osh-sound { width: 44px; height: 44px; padding: 0; color: #fff; font-size: 20px; pointer-events: auto; }
+.osh-sound[aria-pressed="false"] { color: var(--ink-3); }
+.osh-delay.is-fair::before { background: var(--amber); }
+.osh-delay.is-poor::before { background: var(--red); }
+.osh-scores {
+  position: absolute; top: calc(max(12px, env(safe-area-inset-top)) + 44px); left: 12px; right: 12px;
+  display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; pointer-events: none;
+}
+.osh-scores li, .osh-card li {
+  display: flex; align-items: center; gap: 7px; padding: 4px 11px 4px 4px;
+  border: 1px solid #ffffff2e; border-radius: 99px; background: #0b0914b3; font-size: 14px; font-weight: 600;
+}
+.osh-scores b, .osh-card b { flex: none; width: 16px; height: 16px; border-radius: 50%; background: var(--seat); }
+.osh-scores li { padding-left: 9px; }
+.osh-card i { min-width: 1.2em; font: 700 19px var(--display); font-style: normal; text-align: center; color: var(--ink-2); }
+.osh-card .is-best i { color: #fff; }
+.osh-scores span:not(.sr) { max-width: 9ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.osh-scores strong { font: 700 16px var(--display); }
+.osh-scores .is-out { opacity: .45; text-decoration: line-through; }
+.osh-tag {
+  position: absolute; top: 0; left: 0; padding: 1px 8px; border-radius: 99px; pointer-events: none;
+  background: #0b0914cc; border: 1.5px solid var(--seat); font: 600 12px var(--display); white-space: nowrap;
+}
+.osh-tag.is-me { background: var(--seat); color: #14101f; }
+.osh-centre {
+  position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 10px;
+  padding: 24px; text-align: center; pointer-events: none;
+}
+.osh-note {
+  margin: 0; padding: 6px 14px; border-radius: 99px; background: #0b0914b3;
+  font: 600 16px var(--display); color: var(--ink);
+}
+p.osh.osh-note { display: grid; place-content: center; border-radius: 0; }
+.osh-count {
+  margin: 0; font: 700 clamp(96px, 30vw, 180px)/1 var(--display); color: #fff;
+  text-shadow: 0 6px 0 #d8362c, 0 0 60px #ff9f3a; animation: osh-pop .5s var(--spring);
+}
+@keyframes osh-pop { from { scale: 1.6; opacity: 0; } }
+.osh-card {
+  min-width: min(320px, 82vw); padding: 20px; border: 2px solid #ffffff33; border-radius: 28px;
+  background: #151124f2; box-shadow: 0 0 60px #8b5cf666; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  animation: osh-pop .45s var(--spring);
+}
+.osh-card h2 { margin: 0 0 14px; font: 700 26px var(--display); }
+.osh-card ol { display: grid; gap: 8px; margin: 0 0 12px; padding: 0; list-style: none; }
+.osh-card li { padding: 8px 14px 8px 12px; font-size: 16px; text-align: left; }
+.osh-card li span { flex: 1; }
+.osh-card strong { font: 700 19px var(--display); }
+.osh-card .is-best { border-color: var(--seat); background: color-mix(in srgb, var(--seat) 28%, #151124); }
+.osh-card .osh-note { display: inline-block; background: none; color: var(--ink-2); font-size: 14px; }
+.osh-stick {
+  position: absolute; top: -48px; left: -48px; width: 96px; height: 96px; border: 2px solid #ffffff55; border-radius: 50%;
+  background: #ffffff14; pointer-events: none;
+}
+.osh-stick::after {
+  content: ""; position: absolute; inset: 26px; border-radius: 50%; background: #ffffffcc;
+  translate: var(--dx, 0) var(--dy, 0);
+}
+.osh-dash {
+  position: absolute; right: max(18px, env(safe-area-inset-right)); bottom: max(26px, env(safe-area-inset-bottom));
+  width: 92px; height: 92px; border: 2px solid #ffffff66; border-radius: 50%;
+  background: linear-gradient(#ff7a45, #d8362c); color: #fff; font: 700 20px var(--display);
+  box-shadow: 0 0 34px #ff7a4599, inset 0 2px 0 #ffffff55; transition: scale .1s, opacity .2s;
+}
+.osh-dash:active:not(:disabled) { scale: .92; }
+.osh-dash:disabled { opacity: .4; box-shadow: none; }
+
 @media (max-width: 640px) {
   :root { --pad: max(14px, env(safe-area-inset-left), env(safe-area-inset-right)); }
   .top { height: 58px; }

@@ -69,7 +69,7 @@ Example: a game played in pairs with a maximum of 4. Two or four people play as 
 
 | # | Requirement | Status |
 |---|---|---|
-| L1 | List the games with name, player range, length, a one-line description and status | Done, with placeholder games |
+| L1 | List the games with name, player range, length, a one-line description and status | Done; the second game is still a placeholder |
 | L2 | Show how to play each game in up to three steps | Done |
 | L3 | Account settings: name, theme (system, light, dark), language (Indonesian, English) | Done |
 | L4 | Indonesian by default; all interface text in both languages | Done |
@@ -79,12 +79,12 @@ Example: a game played in pairs with a maximum of 4. Two or four people play as 
 | L8 | A room link that puts everyone who opens it in the same room, up to 5 people | Done |
 | L9 | Show who is in the room; group size comes from who joined | Done |
 | L10 | Votes are shared across the room | Done |
-| L11 | The host starts a game and everyone enters it together, with bots seated | Built and rule-tested; not seen running until a game is ready |
-| L12 | A player who drops can rejoin the same room and game | Done for the room; the game part comes with the first game |
+| L11 | The host starts a game and everyone enters it together, with bots seated | Done |
+| L12 | A player who drops can rejoin the same room and game | Done; a returning player coasts while away |
 
 ### Every game
 
-The games themselves are not chosen yet; the lobby shows placeholders. Each game must meet these:
+The first game is Oshikura (see below). Each game must meet these:
 
 - 1 to 5 people, about 4 minutes, with bots making up the minimum the game needs.
 - 3D, with touch controls on phones and keyboard controls on laptops.
@@ -111,8 +111,17 @@ No personal data beyond a display name, which stays in the browser.
 - Nobody needs the rules explained twice.
 - The group plays more than one round without being asked.
 
+### Oshikura
+
+Everyone is a daruma doll on a floating ring at night. Roll and dash to bump the others off while the ring shrinks. Named after *oshikura manjū*, a Japanese children's pushing game.
+
+- 2 to 5 players; one person alone plays a bot.
+- Three rounds of up to 60 seconds. Each round you score one point for every player you outlasted; the highest total wins.
+- Phone: drag anywhere to steer, tap to dash. Laptop: arrow keys or WASD, Space to dash.
+- Portrait on phones; laptops and landscape also fit.
+
+Not built yet: sound, and something to do after being knocked out.
+
 ## Open questions
 
-1. **Which games to build first.**
-2. **Phone controls**: an on-screen joystick, or tap where you want to go.
-3. **Portrait or landscape** for the games on phones.
+1. **Which game to build second.** PLAN.md prefers a co-op game.

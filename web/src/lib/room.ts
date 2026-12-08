@@ -30,6 +30,7 @@ export function useRoom(code: string, name: string) {
   const [status, setStatus] = useState<RoomStatus>("connecting");
   const [view, setView] = useState<RoomView | null>(null);
   const [me, setMe] = useState("");
+  const [joined, setJoined] = useState<Room | null>(null);
   const room = useRef<Room | null>(null);
   const latest = useRef({ name, view });
   latest.current = { name, view };
@@ -54,6 +55,7 @@ export function useRoom(code: string, name: string) {
     // Losing a room we were in is a reconnect; failing to reach the server at all is an outage.
     const away = (lost: boolean) => {
       room.current = null;
+      setJoined(null);
       if (stopped) return;
       setStatus(lost ? "reconnecting" : "offline");
       if (!lost) setView(null);
@@ -73,11 +75,14 @@ export function useRoom(code: string, name: string) {
         if (stopped) return void joined.leave();
 
         room.current = joined;
+        setJoined(joined);
         write("seat", { code, token: joined.reconnectionToken });
         setMe(joined.sessionId);
         setStatus("online");
         joined.send("name", latest.current.name);
         joined.onStateChange((state) => show(toView(state)));
+        // Game messages are read by the game screen; this keeps the SDK quiet until it has loaded.
+        joined.onMessage("*", () => {});
         joined.onDrop(() => setStatus("reconnecting"));
         joined.onReconnect(() => setStatus("online"));
         joined.onLeave(() => away(true));
@@ -102,5 +107,5 @@ export function useRoom(code: string, name: string) {
   }, [name]);
 
   const send = (type: RoomMessage, value: string) => room.current?.send(type, value);
-  return { status, view, me, send };
+  return { status, view, me, send, room: joined };
 }

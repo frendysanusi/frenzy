@@ -57,6 +57,24 @@ const id = {
   save: "Simpan",
   begin: "Mulai",
   madeBy: "Dibuat oleh frennn",
+  osh: {
+    scene: "Arena Oshikura",
+    loading: "Memuat game…",
+    round: (n: number, total: number) => `Ronde ${n}/${total}`,
+    go: "Oshi!",
+    hintTouch: "Geser untuk bergerak · ketuk untuk dash",
+    hintKeys: "Panah atau WASD untuk bergerak · Spasi untuk dash",
+    watching: "Kamu menonton ronde ini",
+    dash: "Dash",
+    out: "jatuh",
+    fell: "Kamu jatuh!",
+    delay: "Jeda koneksi",
+    sound: "Suara",
+    roundDone: (n: number) => `Ronde ${n} selesai`,
+    final: "Hasil akhir",
+    points: (n: number) => `${n} poin`,
+    backIn: (s: number) => `Kembali ke lobi dalam ${s}…`,
+  },
 };
 
 export type Text = typeof id;
@@ -114,6 +132,24 @@ const en: Text = {
   save: "Save",
   begin: "Get started",
   madeBy: "Made by frennn",
+  osh: {
+    scene: "The Oshikura ring",
+    loading: "Loading the game…",
+    round: (n, total) => `Round ${n}/${total}`,
+    go: "Oshi!",
+    hintTouch: "Drag to move · tap to dash",
+    hintKeys: "Arrows or WASD to move · Space to dash",
+    watching: "You are watching this round",
+    dash: "Dash",
+    out: "out",
+    fell: "You fell!",
+    delay: "Connection delay",
+    sound: "Sound",
+    roundDone: (n) => `Round ${n} done`,
+    final: "Final result",
+    points: (n) => `${n} ${n === 1 ? "point" : "points"}`,
+    backIn: (s) => `Back to the lobby in ${s}…`,
+  },
 };
 
 export const TEXT: Record<Lang, Text> = { id, en };

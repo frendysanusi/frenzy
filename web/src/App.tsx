@@ -1,5 +1,5 @@
-import { GAMES, type Lang, ROOM_MAX, fitsGroup } from "@frenzy/shared";
-import { useEffect, useRef, useState } from "react";
+import { GAMES, type Lang, OSHIKURA, ROOM_MAX, fitsGroup } from "@frenzy/shared";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { GameCard } from "./components/GameCard";
 import { GameSheet } from "./components/GameSheet";
 import { Roster } from "./components/Roster";
@@ -8,6 +8,9 @@ import { TEXT, type Theme } from "./lib/i18n";
 import { useRoom } from "./lib/room";
 import { freshCode, roomCode, useStored } from "./lib/storage";
 
+// Three.js and the game load only when a match starts, so the lobby stays light.
+const Oshikura = lazy(() => import("./games/oshikura/Oshikura"));
+
 const THEME_COLOR = { light: "#fbf5e6", dark: "#0b0914" };
 
 export function App() {
@@ -15,7 +18,7 @@ export function App() {
   const [storedLang, setLang] = useStored<Lang>("lang", "id");
   const [theme, setTheme] = useStored<Theme>("theme", "system");
   const [room] = useState(roomCode);
-  const { status, view, me, send } = useRoom(room, name);
+  const { status, view, me, send, room: joined } = useRoom(room, name);
   const [openId, setOpenId] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(!name);
   const [shareState, setShareState] = useState<"share" | "copied" | "copyFail">("share");
@@ -50,11 +53,6 @@ export function App() {
   const votesFor = (id: string) => players.filter((p) => p.votes.includes(id)).length;
   const voted = (id: string) => !!self?.votes.includes(id);
 
-  const started = GAMES.find((g) => g.id === view?.game);
-  useEffect(() => {
-    if (started?.url) location.href = `${started.url}?room=${room}`;
-  }, [started, room]);
-
   const inviteUrl = () => {
     const url = new URL(location.href);
     url.searchParams.set("room", room);
@@ -88,6 +86,14 @@ export function App() {
     (a, b) => rank(a.game.id, a.index) - rank(b.game.id, b.index) || a.index - b.index
   );
   const openGame = GAMES.find((g) => g.id === openId) ?? null;
+
+  if (view?.game === OSHIKURA && joined) {
+    return (
+      <Suspense fallback={<p className="osh osh-note">{t.osh.loading}</p>}>
+        <Oshikura room={joined} me={me} t={t} />
+      </Suspense>
+    );
+  }
 
   return (
     <>

@@ -1,6 +1,6 @@
 export type Lang = "id" | "en";
 
-/** "soon" games are listed but cannot be started; "ready" games need a `url`. */
+/** "soon" games are listed but cannot be started. */
 export type GameStatus = "soon" | "ready";
 
 export interface Game {
@@ -21,7 +21,6 @@ export interface Game {
   /** Second colour of the tile gradient in the dark theme. */
   accent2: string;
   status: GameStatus;
-  url?: string;
   blurb: Record<Lang, string>;
   /** How to play, in up to three short steps. */
   steps?: Record<Lang, string[]>;
@@ -33,19 +32,24 @@ export const ROOM_MAX = 5;
 /** The catalogue, in the order the lobby shows it. Placeholders until the first games are chosen. */
 export const GAMES: Game[] = [
   {
-    id: "game-1",
-    name: { id: "Game 1", en: "Game 1" },
+    id: "oshikura",
+    name: { id: "Oshikura", en: "Oshikura" },
     minPlayers: 2,
     maxPlayers: 5,
     minutes: 4,
-    icon: "🎲",
+    icon: "🏮",
+    art: "/art/oshikura.svg",
     shape: "arch",
     accent: "#ff9be6",
     accent2: "#ff8a1f",
-    status: "soon",
+    status: "ready",
     blurb: {
-      id: "Semua lawan semua. Game pertama sedang disiapkan.",
-      en: "Everyone for themselves. The first game is on its way.",
+      id: "Senggol semua daruma lain sampai jatuh dari arena yang terus mengecil.",
+      en: "Bump every other daruma off a ring that keeps shrinking.",
+    },
+    steps: {
+      id: ["Geser untuk menggelinding.", "Ketuk untuk dash dan menyenggol lawan.", "Jangan jatuh. Yang terakhir bertahan menang."],
+      en: ["Drag to roll.", "Tap to dash and bump the others.", "Don't fall off. The last one standing wins."],
     },
   },
   {
@@ -78,5 +82,4 @@ export const fitsGroup = (game: Game, players: number) =>
   players + botsNeeded(game, players) <= game.maxPlayers;
 
 /** A game can be started once it is built and the group fits it. */
-export const canStart = (game: Game, players: number) =>
-  game.status === "ready" && !!game.url && fitsGroup(game, players);
+export const canStart = (game: Game, players: number) => game.status === "ready" && fitsGroup(game, players);

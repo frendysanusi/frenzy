@@ -20,8 +20,8 @@ npm run test:e2e   # lobby tests in a browser; first run: npx playwright install
 | Language | TypeScript | In use |
 | Lobby | Vite + React, plain CSS | In use |
 | Packages | npm workspaces | In use |
-| Game rendering | Three.js | Milestone 3 |
-| Physics | Rapier | When a game needs it |
+| Game rendering | Three.js, loaded only when a game starts | In use |
+| Physics | Rapier | When a game needs it; Oshikura uses its own circle physics |
 | Real-time server | Colyseus 0.18 on Node, run from TypeScript with no build step | In use |
 | Data | None; rooms live in server memory | In use |
 | Transport | WebSocket | In use |
@@ -75,6 +75,7 @@ frenzy/
   shared/               code used by both the lobby and the server
     src/games.ts        the game catalogue, its types and the group size rules
     src/room.ts         what a room holds and the messages a lobby sends it
+    src/oshikura.ts     Oshikura's rules: the step function, scoring and the bot
   web/                  the lobby (and later the game screens)
     index.html
     public/             logo and tab icon
@@ -84,10 +85,12 @@ frenzy/
       lib/i18n.ts       interface text, Indonesian and English
       lib/storage.ts    browser-saved settings and the room code
       lib/room.ts       the connection to the room
+      games/oshikura/   the game screen, its 3D scene and its prediction
       styles.css
   server/               the game server
     src/index.ts        starts Colyseus
     src/LobbyRoom.ts    one room per room code: players, votes, the game in progress
+    src/Oshikura.ts     runs a match inside the room on a fixed tick
   e2e/                  lobby tests that run in a browser
 ```
 
@@ -117,7 +120,9 @@ Done when two phones opening the same link see each other and each other's votes
 
 The lobby finds the server on the same host at port 2567; set `VITE_SERVER_URL` to point it elsewhere. Starting a game is built and rule-tested but cannot be seen until a game is ready.
 
-### 3. First game
+### 3. First game (built; not yet measured on phones)
+
+Oshikura. The game runs inside the lobby room, so one connection carries both and a reconnect returns to the match. Start the server with `LATENCY=150` to feel it on a slow connection. Still to do from the list below: measuring frame rate and load time on a mid-range phone, and judging the feel under real lag.
 
 - Choose the game and settle the PRD's open questions on controls and orientation.
 - Write the rules in `shared/` with tests.

@@ -27,4 +27,6 @@ export interface RoomView {
 /** Messages a lobby sends to its room, each carrying one value. */
 export type RoomMessage = "vote" | "name" | "start";
 
+export const BOT_NAME = "Bot";
+
 export const cleanName = (name: unknown) => (typeof name === "string" ? name.trim().slice(0, NAME_MAX) : "");

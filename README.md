@@ -24,7 +24,7 @@ Open a room, share the link, play from your phones.
 - Phone-first, with no install and no sign-up
 - Indonesian by default, English available
 
-> **Status:** early. Shared rooms work: friends who open the same link see each other and each other's votes. The games themselves are not built yet.
+> **Status:** early. Shared rooms work, and the first game, Oshikura, is playable: bump the other daruma dolls off a shrinking ring.
 
 ## Run it
 
@@ -45,7 +45,7 @@ Then open http://localhost:5173.
 | Language | TypeScript | In use |
 | Lobby | React, Vite, plain CSS | In use |
 | Packages | npm workspaces | In use |
-| 3D | Three.js | Planned |
+| 3D | Three.js | In use |
 | Real-time rooms | Colyseus | In use |
 | Physics | Rapier | Planned |
 
@@ -61,6 +61,11 @@ Then open http://localhost:5173.
 
 - [PRD.md](PRD.md): what Frenzy is and what it must do
 - [PLAN.md](PLAN.md): tech stack, engineering rules and milestones
+
+## Credits
+
+- Music in Oshikura: "Samurai" by TAD, from [OpenGameArt](https://opengameart.org/content/samurai), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Re-encoded to AAC.
+- Display font: Fredoka, SIL Open Font License.
 
 ---
 
