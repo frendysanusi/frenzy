@@ -29,4 +29,13 @@ export type RoomMessage = "vote" | "name" | "start";
 
 export const BOT_NAME = "Bot";
 
+export const BOT_LEVELS = ["easy", "normal", "hard"] as const;
+export type BotLevel = (typeof BOT_LEVELS)[number];
+
+/** What the host sends to start a game: which one, and a level for each bot. */
+export interface StartRequest {
+  game: string;
+  bots: BotLevel[];
+}
+
 export const cleanName = (name: unknown) => (typeof name === "string" ? name.trim().slice(0, NAME_MAX) : "");

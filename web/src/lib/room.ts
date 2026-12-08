@@ -106,6 +106,6 @@ export function useRoom(code: string, name: string) {
     if (name) room.current?.send("name", name);
   }, [name]);
 
-  const send = (type: RoomMessage, value: string) => room.current?.send(type, value);
+  const send = (type: RoomMessage, value: unknown) => room.current?.send(type, value);
   return { status, view, me, send, room: joined };
 }

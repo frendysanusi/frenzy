@@ -2,6 +2,8 @@
 // the game, and on every phone, which uses them to predict it. `step` therefore avoids anything
 // engines may round differently (no trig, no exp), and takes no randomness.
 
+import type { BotLevel } from "./room.ts";
+
 export const OSHIKURA = "oshikura";
 
 export const TICK_RATE = 30;
@@ -204,14 +206,27 @@ function waver(a: number, b: number) {
   return ((Math.imul(Math.imul(a, 73856093) ^ Math.imul(b, 19349663), 2654435761) >>> 0) / 2 ** 31) - 1;
 }
 
-/** A bot that guards its footing first, then goes for whoever is nearest. It is meant to be beatable. */
-export function botInput(world: World, me: number): Input {
+/**
+ * How each level plays. A bot has the same body and speed as a player; only its choices differ.
+ * `guard`: the share of the safe radius beyond which it backs off the edge. `drive`: how hard it
+ * steers. `sway`: how far off-target it aims. `nerve`: how lined-up it must feel before dashing
+ * (lower dashes more). `lead`: seconds it aims ahead of a moving target.
+ */
+const BOTS: Record<BotLevel, { guard: number; drive: number; sway: number; nerve: number; lead: number }> = {
+  easy: { guard: 0.74, drive: 0.6, sway: 0.9, nerve: 0.55, lead: 0 },
+  normal: { guard: 0.6, drive: 0.85, sway: 0.5, nerve: 0, lead: 0 },
+  hard: { guard: 0.55, drive: 1, sway: 0.15, nerve: -0.7, lead: 0.25 },
+};
+
+/** A bot that guards its footing first, then goes for whoever is nearest. Every level is meant to be beatable. */
+export function botInput(world: World, me: number, level: BotLevel = "normal"): Input {
   const self = world.bodies[me];
   if (!self.alive) return IDLE;
+  const bot = BOTS[level];
   const safe = shrinkWarning(world.r0, world.tick) ?? radiusAt(world.r0, world.tick);
   const fromCentre = Math.sqrt(self.x * self.x + self.y * self.y);
 
-  if (fromCentre > safe * 0.6) {
+  if (fromCentre > safe * bot.guard) {
     const outward = self.x * self.vx + self.y * self.vy > 0;
     return { x: -self.x / fromCentre, y: -self.y / fromCentre, dash: fromCentre > safe * 0.85 && outward };
   }
@@ -226,13 +241,13 @@ export function botInput(world: World, me: number): Input {
   if (!target) return IDLE;
 
   const mood = waver(world.tick >> 4, me);
-  const [dx, dy] = [target.x - self.x, target.y - self.y];
-  const distance = Math.sqrt(nearest) || 1;
+  const [dx, dy] = [target.x + target.vx * bot.lead - self.x, target.y + target.vy * bot.lead - self.y];
+  const distance = Math.sqrt(dx * dx + dy * dy) || 1;
   // Aim a little to one side, and only sometimes commit to a dash.
-  const x = dx / distance - (dy / distance) * mood * 0.5;
-  const y = dy / distance + (dx / distance) * mood * 0.5;
+  const x = dx / distance - (dy / distance) * mood * bot.sway;
+  const y = dy / distance + (dx / distance) * mood * bot.sway;
   const pushesOutward = dx * target.x + dy * target.y > 0;
-  return { x: x * 0.85, y: y * 0.85, dash: distance < 3.5 && pushesOutward && mood > 0 };
+  return { x: x * bot.drive, y: y * bot.drive, dash: distance < 3.5 && pushesOutward && mood > bot.nerve };
 }
 
 const BODY_FIELDS = 9;
@@ -268,6 +283,8 @@ export interface OshikuraSeat {
   /** The player's id in the room, or "" for a bot. */
   id: string;
   name: string;
+  /** Set for a bot. */
+  level?: BotLevel;
 }
 
 export interface OshikuraInfo {

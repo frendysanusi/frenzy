@@ -60,6 +60,7 @@ Targets, to be confirmed by measuring on real phones:
 - **A game's maximum is a hard limit.** People and bots together never exceed it. If the group is too big for a game, that game cannot be started.
 - **Bots fill empty seats.** When the group is below a game's minimum, or leaves a team incomplete, bots take the missing seats, as long as the total stays within the game's maximum.
 - **Solo play is allowed.** One person can start any game; bots take every other seat the game needs.
+- **The host can add bots and set their level.** From the number a game needs up to its free seats, as long as teams stay complete. Each bot is Santai, Biasa or Jago (easy, normal, hard). A level changes how a bot plays, never its speed or weight.
 
 Example: a game played in pairs with a maximum of 4. Two or four people play as they are. One or three people play with one bot. Five people cannot play it, because completing the pairs would need six seats.
 

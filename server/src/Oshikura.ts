@@ -2,6 +2,7 @@ import type { Client, Room } from "@colyseus/core";
 import {
   BOT_NAME,
   BUMP_MIN,
+  type BotLevel,
   COUNTDOWN_TICKS,
   IDLE,
   type Input,
@@ -35,6 +36,8 @@ interface Seat {
   /** The player's session id, or "" for a bot. */
   id: string;
   name: string;
+  /** Set for a bot. */
+  level?: BotLevel;
   queue: { seq: number; input: Input }[];
   input: Input;
   ack: number;
@@ -57,10 +60,13 @@ export class Oshikura {
   private room: Room;
   private onEnd: () => void;
 
-  constructor(room: Room, players: { id: string; name: string }[], bots: number, onEnd: () => void) {
+  constructor(room: Room, players: { id: string; name: string }[], bots: BotLevel[], onEnd: () => void) {
     this.room = room;
     this.onEnd = onEnd;
-    const all = [...players, ...Array.from({ length: bots }, (_, i) => ({ id: "", name: `${BOT_NAME} ${i + 1}` }))];
+    const all: Pick<Seat, "id" | "name" | "level">[] = [
+      ...players,
+      ...bots.map((level, i) => ({ id: "", name: `${BOT_NAME} ${i + 1}`, level })),
+    ];
     this.seats = all.map((p) => ({ ...p, queue: [], input: IDLE, ack: 0 }));
     this.scores = this.seats.map(() => 0);
     this.world = createWorld(this.seats.length, 0);
@@ -75,7 +81,7 @@ export class Oshikura {
   /** Sends the seats, round and scores to one phone, or to everyone. */
   announce(client?: Client) {
     const info: OshikuraInfo = {
-      seats: this.seats.map(({ id, name }) => ({ id, name })),
+      seats: this.seats.map(({ id, name, level }) => ({ id, name, level })),
       round: this.round,
       scores: this.scores,
       gained: this.gained,
@@ -129,7 +135,7 @@ export class Oshikura {
     this.left--;
     if (this.phase === "play") {
       const inputs = this.seats.map((seat, i) => {
-        if (!seat.id) return (seat.input = botInput(this.world, i));
+        if (!seat.id) return (seat.input = botInput(this.world, i, seat.level));
         const next = seat.queue.shift();
         if (next) [seat.input, seat.ack] = [next.input, next.seq];
         return seat.input;

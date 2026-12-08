@@ -234,7 +234,14 @@ export default function Oshikura({ room, me, t }: Props) {
   const o = t.osh;
   const { phase } = hud;
   const round = (info?.round ?? 0) + 1;
-  const all = seats.map((seat, i) => ({ ...seat, i, score: info!.scores[i], gained: info!.gained[i] ?? 0 }));
+  const all = seats.map((seat, i) => ({
+    ...seat,
+    i,
+    // A bot wears its level, so everyone knows what they are up against.
+    name: seat.level ? `${seat.name} · ${t.botLevel[seat.level]}` : seat.name,
+    score: info!.scores[i],
+    gained: info!.gained[i] ?? 0,
+  }));
   /** Best first, each with its place; equal results share a place. */
   const rank = (by: "score" | "gained") =>
     [...all].sort((a, b) => b[by] - a[by]).map((seat) => ({ ...seat, place: 1 + all.filter((s) => s[by] > seat[by]).length }));

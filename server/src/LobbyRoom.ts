@@ -1,6 +1,6 @@
 import { type Client, Room, ServerError } from "@colyseus/core";
 import { type SchemaType, schema, t } from "@colyseus/schema";
-import { GAMES, OSHIKURA, ROOM_FULL, ROOM_MAX, SEAT_HOLD, botsNeeded, canStart, cleanName } from "@frenzy/shared";
+import { GAMES, OSHIKURA, ROOM_FULL, ROOM_MAX, SEAT_HOLD, type StartRequest, botLevels, canStart, cleanName } from "@frenzy/shared";
 import { Oshikura } from "./Oshikura.ts";
 
 const Player = schema(
@@ -45,15 +45,16 @@ export class LobbyRoom extends Room<{ state: SchemaType<typeof LobbyState> }> {
       if (player && cleanName(name)) player.name = cleanName(name);
     });
 
-    this.onMessage("start", (client, gameId: unknown) => {
-      const game = GAMES.find((g) => g.id === gameId);
+    this.onMessage("start", (client, request: Partial<StartRequest> | null) => {
+      const game = GAMES.find((g) => g.id === request?.game);
       const seats = this.state.players.size;
       if (this.state.game || !this.state.players.get(client.sessionId)?.host || !game || !canStart(game, seats)) return;
+      const bots = botLevels(game, seats, request?.bots);
       this.state.game = game.id;
-      this.state.bots = botsNeeded(game, seats);
+      this.state.bots = bots.length;
       if (game.id !== OSHIKURA) return;
       const players = [...this.state.players.entries()].map(([id, p]) => ({ id, name: p.name }));
-      this.match = new Oshikura(this, players, this.state.bots, () => {
+      this.match = new Oshikura(this, players, bots, () => {
         this.match = undefined;
         this.state.game = "";
         this.state.bots = 0;

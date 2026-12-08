@@ -17,8 +17,9 @@ interface Props {
   onVote: () => void;
 }
 
-export function gameChips(game: Game, t: Text, groupSize: number) {
-  const bots = fitsGroup(game, groupSize) ? botsNeeded(game, groupSize) : 0;
+/** `chosen` is the host's own bot count, where they have picked one; otherwise the fewest the game needs is shown. */
+export function gameChips(game: Game, t: Text, groupSize: number, chosen?: number) {
+  const bots = chosen ?? (fitsGroup(game, groupSize) ? botsNeeded(game, groupSize) : 0);
   const chips = [t.players(game.minPlayers, game.maxPlayers), t.minutes(game.minutes)];
   return bots ? [...chips, t.withBots(bots)] : chips;
 }

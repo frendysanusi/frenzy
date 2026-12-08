@@ -1,3 +1,5 @@
+import { BOT_LEVELS, type BotLevel } from "./room.ts";
+
 export type Lang = "id" | "en";
 
 /** "soon" games are listed but cannot be started. */
@@ -80,6 +82,22 @@ export function botsNeeded(game: Game, players: number) {
 /** A game can run only if people and bots together stay within its limit. */
 export const fitsGroup = (game: Game, players: number) =>
   players + botsNeeded(game, players) <= game.maxPlayers;
+
+/** How many bots a host may seat: at least what the game needs, at most its free seats, teams complete. */
+export function botChoices(game: Game, players: number) {
+  const choices: number[] = [];
+  for (let bots = botsNeeded(game, players); players + bots <= game.maxPlayers; bots += game.teamSize ?? 1) choices.push(bots);
+  return choices;
+}
+
+/** The bots to seat: `wanted` when it is a valid choice, otherwise the fewest the game needs, at the normal level. */
+export function botLevels(game: Game, players: number, wanted: unknown): BotLevel[] {
+  const valid =
+    Array.isArray(wanted) &&
+    botChoices(game, players).includes(wanted.length) &&
+    wanted.every((level) => BOT_LEVELS.includes(level));
+  return valid ? wanted : Array<BotLevel>(fitsGroup(game, players) ? botsNeeded(game, players) : 0).fill("normal");
+}
 
 /** A game can be started once it is built and the group fits it. */
 export const canStart = (game: Game, players: number) => game.status === "ready" && fitsGroup(game, players);

@@ -1,4 +1,4 @@
-import { GAMES, type Lang, OSHIKURA, ROOM_MAX, fitsGroup } from "@frenzy/shared";
+import { type BotLevel, GAMES, type Lang, OSHIKURA, ROOM_MAX, botLevels, fitsGroup } from "@frenzy/shared";
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { GameCard } from "./components/GameCard";
 import { GameSheet } from "./components/GameSheet";
@@ -17,6 +17,7 @@ export function App() {
   const [name, setName] = useStored("name", "");
   const [storedLang, setLang] = useStored<Lang>("lang", "id");
   const [theme, setTheme] = useStored<Theme>("theme", "system");
+  const [botPick, setBotPick] = useStored<BotLevel[]>("bots", []);
   const [room] = useState(roomCode);
   const { status, view, me, send, room: joined } = useRoom(room, name);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -86,6 +87,8 @@ export function App() {
     (a, b) => rank(a.game.id, a.index) - rank(b.game.id, b.index) || a.index - b.index
   );
   const openGame = GAMES.find((g) => g.id === openId) ?? null;
+  // The host's last bot setup, as far as it still suits this game and group.
+  const bots = openGame ? botLevels(openGame, groupSize, botPick) : [];
 
   if (view?.game === OSHIKURA && joined) {
     return (
@@ -193,8 +196,10 @@ export function App() {
         votes={openGame ? votesFor(openGame.id) : 0}
         online={online}
         isHost={!!self?.host}
+        bots={bots}
+        onBots={setBotPick}
         onVote={() => openGame && send("vote", openGame.id)}
-        onStart={() => openGame && send("start", openGame.id)}
+        onStart={() => openGame && send("start", { game: openGame.id, bots })}
         onClose={() => setOpenId(null)}
       />
 

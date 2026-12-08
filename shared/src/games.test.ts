@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type Game, ROOM_MAX, botsNeeded, canStart, fitsGroup } from "./games.ts";
+import { type Game, ROOM_MAX, botChoices, botsNeeded, canStart, fitsGroup } from "./games.ts";
 
 const game = (over: Partial<Game>): Game => ({
   id: "test",
@@ -57,5 +57,22 @@ describe("canStart", () => {
 
   it("does not start a game the group is too big for", () => {
     expect(canStart(pairs, 5)).toBe(false);
+  });
+});
+
+describe("botChoices", () => {
+  it("lets a solo player fill a free-for-all with one to four bots", () => {
+    expect(botChoices(freeForAll, 1)).toEqual([1, 2, 3, 4]);
+  });
+
+  it("makes bots optional once the game has enough people", () => {
+    expect(botChoices(freeForAll, 2)).toEqual([0, 1, 2, 3]);
+    expect(botChoices(freeForAll, 5)).toEqual([0]);
+  });
+
+  it("only offers counts that keep every team complete", () => {
+    expect(botChoices(pairs, 1)).toEqual([1, 3]);
+    expect(botChoices(pairs, 2)).toEqual([0, 2]);
+    expect(botChoices(pairs, 5)).toEqual([]);
   });
 });

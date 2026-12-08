@@ -274,6 +274,17 @@ img.art-obj { width: 82cqw; }
 .steps { list-style: none; margin: 4px 0 0; padding: 0; counter-reset: step; }
 .steps li { counter-increment: step; display: flex; gap: 14px; padding: 10px 0; border-top: 1.5px solid var(--rule); }
 .steps li::before { content: counter(step, decimal-leading-zero); padding-top: 3px; font: 600 12px var(--mono); color: var(--ink-3); }
+.bots { display: grid; gap: 10px; padding: 12px 0 2px; border-top: 1.5px solid var(--rule); }
+.bots-head { display: flex; align-items: center; gap: 8px; }
+.bots-head .control-label { flex: 1; font-size: 15px; color: var(--ink); }
+.bots-head button {
+  width: 44px; height: 44px; border: 2px solid var(--edge); border-radius: 50%; background: var(--card);
+  box-shadow: 0 3px 0 var(--drop); font: 700 22px/1 var(--display);
+}
+.bots-head button:disabled { border-color: var(--rule); box-shadow: none; color: var(--ink-3); }
+.bot { display: flex; align-items: center; justify-content: space-between; gap: 10px; font: 600 15px var(--display); }
+.bot .segment { box-shadow: none; }
+.bot .segment button { height: 40px; min-width: 0; padding: 0 12px; font-size: 14px; }
 .sheet-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; }
 .sheet-actions .btn { height: 50px; padding: 0 12px; }
 .sheet-close {
@@ -324,7 +335,7 @@ img.art-obj { width: 82cqw; }
 .osh-scores li { padding-left: 9px; }
 .osh-card i { min-width: 1.2em; font: 700 19px var(--display); font-style: normal; text-align: center; color: var(--ink-2); }
 .osh-card .is-best i { color: #fff; }
-.osh-scores span:not(.sr) { max-width: 9ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.osh-scores span:not(.sr) { max-width: 15ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .osh-scores strong { font: 700 16px var(--display); }
 .osh-scores .is-out { opacity: .45; text-decoration: line-through; }
 .osh-tag {

@@ -29,6 +29,7 @@ test("two phones play a whole match of Oshikura and return to the lobby", async 
   // Only the host can start.
   await budi.page.locator(".card-open", { hasText: "Oshikura" }).click();
   await expect(budi.page.getByRole("button", { name: "Tunggu host mulai" })).toBeDisabled();
+  await expect(budi.page.locator(".bots")).toHaveCount(0);
   await budi.page.keyboard.press("Escape");
 
   // Count the splashes each page plays; only a fall uses a noise burst.
@@ -159,4 +160,40 @@ test("a bump makes a sound on both phones", async ({ browser }) => {
   for (const { page } of [ana, budi]) {
     await expect.poll(() => page.evaluate(() => (window as any).tones), { timeout: 15_000 }).toBeGreaterThan(0);
   }
+});
+
+test("the host picks how many bots there are and how good each one is", async ({ browser }) => {
+  const { page } = await open(browser, "Ana", newCode());
+  const sheet = page.locator("dialog.sheet:not(.settings)");
+  const pressed = () => sheet.locator('.bot [aria-pressed="true"]').allTextContents();
+  await page.locator(".card-open", { hasText: "Oshikura" }).click();
+
+  // Alone, the game needs one bot; it starts at the middle level and cannot be removed.
+  expect(await pressed()).toEqual(["Biasa"]);
+  await expect(sheet.getByRole("button", { name: "Kurangi bot" })).toBeDisabled();
+
+  await sheet.getByRole("button", { name: "Tambah bot" }).click();
+  await sheet.getByRole("button", { name: "Tambah bot" }).click();
+  await sheet.getByRole("group", { name: "Bot 1" }).getByRole("button", { name: "Jago" }).click();
+  await sheet.getByRole("group", { name: "Bot 3" }).getByRole("button", { name: "Santai" }).click();
+  expect(await pressed()).toEqual(["Jago", "Biasa", "Santai"]);
+  await expect(sheet.locator(".chips")).toContainText("+3 bot");
+  await sheet.screenshot({ path: "test-results/shots/bot-setup.png" });
+
+  // The setup is remembered.
+  await page.reload();
+  await page.locator(".card-open", { hasText: "Oshikura" }).click();
+  expect(await pressed()).toEqual(["Jago", "Biasa", "Santai"]);
+
+  // A full ring is one player and four bots.
+  await sheet.getByRole("button", { name: "Tambah bot" }).click();
+  await expect(sheet.getByRole("button", { name: "Tambah bot" })).toBeDisabled();
+  await sheet.getByRole("button", { name: "Kurangi bot" }).click();
+
+  await sheet.getByRole("button", { name: "Mulai" }).click();
+  await expect(page.locator(".osh-scores li")).toHaveCount(4);
+  for (const name of ["Ana", "Bot 1 · Jago", "Bot 2 · Biasa", "Bot 3 · Santai"]) await expect(page.locator(".osh-scores")).toContainText(name);
+  await expect(page.locator(".osh-clock")).toBeVisible();
+  await page.waitForTimeout(1500);
+  await shot(page, "oshikura-four-dolls");
 });

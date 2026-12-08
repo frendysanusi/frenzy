@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { BOT_LEVELS, type BotLevel } from "./room.ts";
 import {
   BODY_R,
   IDLE,
@@ -136,12 +137,42 @@ describe("a round", () => {
   });
 });
 
+/** Round wins for `a` and `b` over a fixed set of duels, each played from both sides of the ring. */
+function duels(a: BotLevel, b: BotLevel) {
+  const wins = [0, 0];
+  for (let round = 0; round < 12; round++) {
+    for (const flip of [false, true]) {
+      const world = createWorld(2, round);
+      const levels = flip ? [b, a] : [a, b];
+      while (!roundOver(world)) step(world, levels.map((level, i) => botInput(world, i, level)));
+      const points = roundPoints(world);
+      if (points[0] !== points[1]) wins[(points[0] > points[1]) === flip ? 1 : 0]++;
+    }
+  }
+  return wins;
+}
+
 describe("a bot", () => {
-  it("does not roll off an empty ring by itself", () => {
+  it.each(BOT_LEVELS)("at level %s does not roll off an empty ring by itself", (level) => {
     const world = createWorld(2, 0);
     world.bodies[1].alive = false;
-    for (let t = 0; t < 50 * TICK_RATE; t++) step(world, [botInput(world, 0), IDLE]);
+    for (let t = 0; t < 50 * TICK_RATE; t++) step(world, [botInput(world, 0, level), IDLE]);
     expect(world.bodies[0].alive).toBe(true);
+  });
+
+  it("plays at the normal level unless told otherwise", () => {
+    const world = createWorld(3, 1);
+    for (let t = 0; t < 200; t++) {
+      expect(botInput(world, 0)).toEqual(botInput(world, 0, "normal"));
+      step(world, world.bodies.map((_, i) => botInput(world, i)));
+    }
+  });
+
+  it("wins more as its level rises", () => {
+    for (const [stronger, weaker] of [["hard", "easy"], ["hard", "normal"], ["normal", "easy"]] as const) {
+      const [won, lost] = duels(stronger, weaker);
+      expect(won, `${stronger} against ${weaker}: ${won} to ${lost}`).toBeGreaterThan(lost);
+    }
   });
 });
 
