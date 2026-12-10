@@ -7,6 +7,7 @@ import { playBump, playFall } from "../sfx";
 import { createScene } from "./scene";
 
 const kit: GameKit<World, Hit> = {
+  id: "oshikura",
   rules: oshikuraRules,
   coop: false,
   music: "/audio/oshikura.m4a",

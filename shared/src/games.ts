@@ -13,6 +13,8 @@ export interface Game {
   maxPlayers: number;
   /** Players are grouped in teams of this size; bots fill incomplete teams. */
   teamSize?: number;
+  /** The game brings its own opponent, whose level the host sets. */
+  rival?: boolean;
   minutes: number;
   icon: string;
   /** Image shown in place of `icon`, once the game has real art. */
@@ -57,8 +59,9 @@ export const GAMES: Game[] = [
   {
     id: "mikoshi",
     name: { id: "Mikoshi", en: "Mikoshi" },
-    minPlayers: 2,
+    minPlayers: 1,
     maxPlayers: 5,
+    rival: true,
     minutes: 4,
     icon: "⛩️",
     art: "/art/mikoshi.svg",
@@ -67,12 +70,12 @@ export const GAMES: Game[] = [
     accent2: "#7b5cff",
     status: "ready",
     blurb: {
-      id: "Gotong kuil festival bersama sampai gerbang. Kalau tidak kompak, kuilnya jatuh.",
-      en: "Carry the festival shrine to the gate together. Pull apart and it drops.",
+      id: "Gotong kuil bersama, balapan lawan kuil saingan, dan jangan sampai tertangkap oni.",
+      en: "Carry the shrine together, race the rival shrine, and don't let the oni catch you.",
     },
     steps: {
-      id: ["Geser ke arah yang sama untuk mengangkat kuil.", "Ambil persembahan, hindari taiko.", "Ketuk Wasshoi! berbarengan untuk melesat."],
-      en: ["Drag the same way to carry the shrine.", "Collect offerings, dodge the drums.", "Tap Wasshoi! together for a burst."],
+      id: ["Geser ke arah yang sama untuk mengangkat kuil.", "Hindari lumpur, batu dan rusa. Ambil kado untuk dapat jurus.", "Ketuk Wasshoi! berbarengan untuk melesat. Sampai gerbang duluan!"],
+      en: ["Drag the same way to carry the shrine.", "Dodge mud, rocks and deer. Grab gift boxes for powers.", "Tap Wasshoi! together for a burst. Reach the gate first!"],
     },
   },
 ];

@@ -125,3 +125,39 @@ export function playFanfare() {
   [523, 659, 784, 1047].forEach((pitch, i) => note(pitch, i * 0.11, 0.32, 0.2, "triangle"));
 }
 
+/** A rising whoosh for a rocket leaving. */
+export function playWhoosh() {
+  if (audio?.state !== "running") return;
+  const now = audio.currentTime;
+  const tone = audio.createOscillator();
+  const loud = audio.createGain();
+  tone.type = "sawtooth";
+  tone.frequency.setValueAtTime(180, now);
+  tone.frequency.exponentialRampToValueAtTime(1400, now + 0.35);
+  loud.gain.setValueAtTime(0.12, now);
+  loud.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+  tone.connect(loud).connect(audio.destination);
+  tone.start(now);
+  tone.stop(now + 0.42);
+}
+
+/** A rocket landing: a hard thump with a crackle after it. */
+export function playBoom() {
+  if (audio?.state !== "running") return;
+  playBump(1);
+  for (let i = 0; i < 5; i++) note(900 + i * 260, 0.08 + i * 0.05, 0.09, 0.1, "square");
+}
+
+/** A clear ring for a charm going up or turning a hit away. */
+export function playRing() {
+  if (audio?.state !== "running") return;
+  note(1568, 0, 0.5, 0.18);
+  note(2093, 0.03, 0.45, 0.1);
+}
+
+/** A low, uneasy rumble for the ground starting to shake, or the oni arriving. */
+export function playRumble() {
+  if (audio?.state !== "running") return;
+  for (let i = 0; i < 6; i++) note(58 + (i % 2) * 9, i * 0.16, 0.22, 0.3, "sawtooth");
+}
+

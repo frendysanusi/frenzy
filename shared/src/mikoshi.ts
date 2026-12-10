@@ -1,33 +1,51 @@
-// Mikoshi: everyone carries one festival shrine down a winding street. It goes where the pushes
-// add up; pull apart and it tilts, then drops. Like every game's rules, `step` runs on the server
-// and on each phone, so it uses no randomness and no maths that engines may round differently.
+// Mikoshi, a kenka matsuri: the room carries one festival shrine and races a rival shrine down a
+// street full of trouble, with an oni chasing both. Like every game's rules, `step` runs on the
+// server and on each phone, so it uses no randomness and no maths that engines may round differently.
 
 import { IDLE, type Input, type MatchRules, TICK_RATE, waver } from "./match.ts";
-import type { BotLevel } from "./room.ts";
+import { BOT_LEVELS, type BotLevel } from "./room.ts";
 
 export const MIKOSHI = "mikoshi";
 
-export const STAGE_TICKS = 60 * TICK_RATE;
+export const STAGE_TICKS = 75 * TICK_RATE;
 export const SHRINE_R = 1.5;
-export const DRUM_R = 0.9;
+export const ROCK_R = 0.9;
+export const DEER_R = 0.8;
+/** Radius of a patch of mud, water or mochi. */
+export const PATCH_R = 2;
 /** How long a carrier's "wasshoi" stays open for the others to join, in ticks. */
 export const CALL_TICKS = 14;
+export const QUAKE_WARN_TICKS = 2 * TICK_RATE;
+export const QUAKE_TICKS = 1.5 * TICK_RATE;
 
 const DT = 1 / TICK_RATE;
 const ACCEL = 21 * DT;
 const DRAG = 0.94;
 const SEGMENTS = 30;
 const SEGMENT = 11;
-const TAKE_R = SHRINE_R + 0.3;
 const HEAVE = 8;
 const HEAVE_REST = 2.5 * TICK_RATE;
 const STUN_TICKS = 1.5 * TICK_RATE;
+const TAKE_R = SHRINE_R + 0.6;
+const ROCKET_SPEED = 26 * DT;
+const ROCKET_TICKS = 3 * TICK_RATE;
+const MOCHI_TICKS = 12 * TICK_RATE;
+const CHARM_TICKS = 10 * TICK_RATE;
+const SALT = 24;
+const ONI_START = 32;
+const DEER_PERIOD = 5 * TICK_RATE;
 
-/** Per stage: how far the street may swing sideways per segment, its half-width, and a drum every this many segments. */
+export const ITEMS = ["none", "rocket", "mochi", "charm", "salt"] as const;
+export type Item = (typeof ITEMS)[number];
+
+/**
+ * Per stage: how far the street may swing per segment, its half-width, how thick the hazards are,
+ * a gift box every this many segments, the oni's starting speed, and when the ground shakes (seconds).
+ */
 const STAGES = [
-  { bend: 3, half: 4.4, every: 3 },
-  { bend: 5, half: 3.9, every: 2 },
-  { bend: 6.5, half: 3.6, every: 2 },
+  { bend: 3, half: 4.6, hazards: 0.4, box: 5, oni: 4.6, quakes: [22] },
+  { bend: 5, half: 4.2, hazards: 0.55, box: 4, oni: 5.2, quakes: [14, 36] },
+  { bend: 6.5, half: 3.9, hazards: 0.7, box: 3, oni: 5.8, quakes: [10, 28, 46] },
 ];
 
 interface Point {
@@ -35,13 +53,21 @@ interface Point {
   y: number;
 }
 
+/** Something in the way. `pass` is the middle of the gap left beside it. */
+type Blocker = Point & { pass: Point };
+
 export interface Course {
-  /** The middle of the street, from the start to the gate. It always runs toward -y. */
+  /** The middle of the street, from the start to the gate. It always runs toward -y, one segment per `SEGMENT`. */
   points: Point[];
   half: number;
-  /** Festival drums in the way. `pass` is the middle of the gap left beside each one. */
-  drums: (Point & { pass: Point })[];
-  offerings: Point[];
+  rocks: Blocker[];
+  mud: Blocker[];
+  water: Blocker[];
+  /** Deer walk across the street through this point, along (`nx`, `ny`). */
+  deer: (Point & { nx: number; ny: number; phase: number })[];
+  boxes: Point[];
+  /** The ticks at which each earthquake's warning starts. */
+  quakes: number[];
 }
 
 const courses = new Map<number, Course>();
@@ -50,41 +76,62 @@ const courses = new Map<number, Course>();
 export function courseFor(stage: number): Course {
   const known = courses.get(stage);
   if (known) return known;
-  const { bend, half, every } = STAGES[Math.min(stage, STAGES.length - 1)];
+  const set = STAGES[Math.min(stage, STAGES.length - 1)];
+  const { half } = set;
   const points: Point[] = [
     { x: 0, y: 0 },
     { x: 0, y: -SEGMENT },
   ];
-  for (let i = 2; i <= SEGMENTS; i++) points.push({ x: points[i - 1].x + waver(i, 100 + stage) * bend, y: -i * SEGMENT });
+  for (let i = 2; i <= SEGMENTS; i++) points.push({ x: points[i - 1].x + waver(i, 100 + stage) * set.bend, y: -i * SEGMENT });
 
-  const drums: Course["drums"] = [];
-  const offerings: Point[] = [];
-  for (let i = 1; i < SEGMENTS; i++) {
+  const course: Course = { points, half, rocks: [], mud: [], water: [], deer: [], boxes: [], quakes: set.quakes.map((s) => s * TICK_RATE) };
+  for (let i = 2; i < SEGMENTS - 1; i++) {
     const [a, b] = [points[i], points[i + 1]];
     const length = Math.sqrt((b.x - a.x) ** 2 + (b.y - a.y) ** 2);
     // Across the street, to the right of the way forward.
     const [nx, ny] = [-(b.y - a.y) / length, (b.x - a.x) / length];
+    const at = (along: number, across: number) => ({ x: a.x + (b.x - a.x) * along + nx * across, y: a.y + (b.y - a.y) * along + ny * across });
     const side = waver(i, 200 + stage) > 0 ? 1 : -1;
-    const drum = i >= 3 && i % every === 0;
-    if (drum) {
-      const [mx, my] = [(a.x + b.x) / 2, (a.y + b.y) / 2];
-      drums.push({ x: mx + nx * side * (half - 1.6), y: my + ny * side * (half - 1.6), pass: { x: mx - nx * side * 1.25, y: my - ny * side * 1.25 } });
-    }
-    // An offering sits before the drum and away from it, or anywhere across an open stretch.
-    const along = drum ? 0.2 : 0.5;
-    // Never dead centre: collecting them all means weaving from side to side.
-    const pick = waver(i, 300 + stage);
-    const across = drum ? -side * 1.4 : (pick > 0 ? 1 : -1) * (0.55 + 0.45 * Math.abs(pick)) * (half - SHRINE_R - 0.3);
-    offerings.push({ x: a.x + (b.x - a.x) * along + nx * across, y: a.y + (b.y - a.y) * along + ny * across });
+    const pass = at(0.5, -side * 1.5);
+
+    // One hazard at most per segment, hugging one wall so there is always a way past.
+    const roll = (waver(i, 400 + stage) + 1) / 2 / set.hazards;
+    if (roll < 0.34) course.rocks.push({ ...at(0.5, side * (half - 1.6)), pass });
+    else if (roll < 0.6) course.mud.push({ ...at(0.5, side * (half - PATCH_R)), pass });
+    else if (roll < 0.8) course.water.push({ ...at(0.5, side * (half - PATCH_R)), pass });
+    else if (roll < 1) course.deer.push({ ...at(0.5, 0), nx, ny, phase: Math.round((waver(i, 600 + stage) + 1) * DEER_PERIOD) });
+
+    if (i % set.box === 1) course.boxes.push(at(0.12, -side * 1.3));
   }
-  const course = { points, half, drums, offerings };
   courses.set(stage, course);
   return course;
 }
 
-export interface Carry {
-  tick: number;
-  stage: number;
+/** The middle of the street at a given distance down it. */
+export function middleAt(course: Course, y: number) {
+  const along = Math.max(0, Math.min(-y / SEGMENT, SEGMENTS - 0.001));
+  const i = Math.floor(along);
+  return course.points[i].x + (course.points[i + 1].x - course.points[i].x) * (along - i);
+}
+
+/** Where a deer is at a tick: it walks from wall to wall and back. */
+export function deerAt(course: Course, k: number, tick: number): Point {
+  const deer = course.deer[k];
+  const lap = ((tick + deer.phase) % DEER_PERIOD) / DEER_PERIOD;
+  const across = (lap < 0.5 ? 4 * lap - 1 : 3 - 4 * lap) * (course.half - DEER_R - 0.2);
+  return { x: deer.x + deer.nx * across, y: deer.y + deer.ny * across };
+}
+
+/** 0: the ground is still. 1: an earthquake is about to start. 2: it is shaking. */
+export function quakeAt(course: Course, tick: number) {
+  for (const start of course.quakes) {
+    if (tick >= start && tick < start + QUAKE_WARN_TICKS) return 1;
+    if (tick >= start + QUAKE_WARN_TICKS && tick < start + QUAKE_WARN_TICKS + QUAKE_TICKS) return 2;
+  }
+  return 0;
+}
+
+export interface Shrine {
   x: number;
   y: number;
   vx: number;
@@ -97,11 +144,48 @@ export interface Carry {
   stun: number;
   /** Ticks until the next heave is allowed. */
   rest: number;
-  /** One bit per offering collected. */
-  taken: number;
-  drops: number;
-  /** The shrine has reached the gate. */
+  /** Index into `ITEMS` of the power held. */
+  item: number;
+  /** Ticks left on a charm. */
+  shield: number;
+  /** Caught by the oni. */
+  out: boolean;
+  /** Through the gate. */
   done: boolean;
+}
+
+interface Rocket {
+  /** Which shrine fired it. */
+  owner: number;
+  y: number;
+  /** How far to the side of the middle of the street it flies. */
+  off: number;
+  /** -1 flies down the street, 1 back up it. */
+  dir: number;
+  /** Ticks left; 0 means the slot is free. */
+  ttl: number;
+}
+
+interface Mochi {
+  owner: number;
+  x: number;
+  y: number;
+  ttl: number;
+}
+
+export interface Carry {
+  tick: number;
+  stage: number;
+  /** The rival's level, as an index into `BOT_LEVELS`. */
+  level: number;
+  /** How far down the street the oni has come. */
+  oni: number;
+  /** One bit per gift box taken. */
+  boxes: number;
+  /** Ours, then the rival's. */
+  shrines: [Shrine, Shrine];
+  rockets: Rocket[];
+  mochi: Mochi[];
   /** By seat: ticks left on that carrier's open "wasshoi". */
   calls: number[];
   /** By seat: whether the action button was down last tick, so a held button calls only once. */
@@ -114,27 +198,137 @@ export interface Carry {
 }
 
 export interface CarryEvent {
-  kind: "knock" | "take" | "heave" | "drop" | "gate";
+  kind: "knock" | "ram" | "heave" | "drop" | "gate" | "box" | "rocket" | "boom" | "block" | "mochi" | "charm" | "salt" | "rumble" | "quake" | "caught";
+  /** 0 for our shrine, 1 for the rival. */
+  who: number;
   x: number;
   y: number;
-  /** For a knock, how hard; for a take, which offering. */
+  /** For a knock or ram, how hard; for a box, which one. */
   power: number;
 }
 
-export function createCarry(seats: number, stage: number): Carry {
+const SLOTS = 4;
+const US = 0;
+const RIVAL = 1;
+
+const newShrine = (x: number): Shrine => ({ x, y: -1, vx: 0, vy: 0, seg: 0, tilt: 0, stun: 0, rest: 0, item: 0, shield: 0, out: false, done: false });
+
+export function createCarry(seats: number, stage: number, rival: BotLevel = "normal"): Carry {
   const each = <T>(value: T) => Array<T>(seats).fill(value);
-  return { tick: 0, stage, x: 0, y: -1, vx: 0, vy: 0, seg: 0, tilt: 0, stun: 0, rest: 0, taken: 0, drops: 0, done: false, calls: each(0), held: each(false), gone: each(false), pushX: each(0), pushY: each(0) };
+  return {
+    tick: 0,
+    stage,
+    level: BOT_LEVELS.indexOf(rival),
+    oni: ONI_START,
+    boxes: 0,
+    shrines: [newShrine(-1.8), newShrine(1.8)],
+    rockets: Array.from({ length: SLOTS }, () => ({ owner: 0, y: 0, off: 0, dir: 0, ttl: 0 })),
+    mochi: Array.from({ length: SLOTS }, () => ({ owner: 0, x: 0, y: 0, ttl: 0 })),
+    calls: each(0),
+    held: each(false),
+    gone: each(false),
+    pushX: each(0),
+    pushY: each(0),
+  };
 }
 
-/** Advances the carry one tick, in place. */
+/** How a driver plays: how hard it pushes, how far its aim wanders, how much it goes for boxes, how often it heaves (ticks, 0 never), and how many ticks it sits on a power. */
+interface Skill {
+  drive: number;
+  sway: number;
+  greed: number;
+  heave: number;
+  patience: number;
+}
+
+const RIVALS: Record<BotLevel, Skill> = {
+  easy: { drive: 0.7, sway: 0.45, greed: 0.3, heave: 0, patience: 120 },
+  normal: { drive: 0.84, sway: 0.25, greed: 0.6, heave: 270, patience: 50 },
+  hard: { drive: 0.96, sway: 0.1, greed: 0.85, heave: 165, patience: 12 },
+};
+
+/** The way a shrine should push to follow the street, dodge what is in it and pick up boxes. */
+function steer(world: Carry, who: number, skill: Skill): Point {
+  const self = world.shrines[who];
+  const course = courseFor(world.stage);
+  const ahead = course.points[Math.min(self.seg + 1, SEGMENTS)];
+  // Close to the next corner, look past it.
+  const corner = (ahead.x - self.x) ** 2 + (ahead.y - self.y) ** 2 < 16 ? course.points[Math.min(self.seg + 2, SEGMENTS)] : ahead;
+  let [tx, ty] = [corner.x, corner.y];
+  const coming = (p: Point, reach: number) => p.y < self.y + 1 && p.y > self.y - reach;
+
+  // A box is worth a detour only with empty hands and the oni not too close.
+  if (!self.item && world.oni - self.y > 9) {
+    const k = course.boxes.findIndex((box, i) => !(world.boxes & (1 << i)) && coming(box, 14) && box.y < self.y - 1);
+    if (k >= 0) [tx, ty] = [tx + (course.boxes[k].x - tx) * skill.greed, ty + (course.boxes[k].y - ty) * skill.greed];
+  }
+
+  // Something solid, sticky or slippery coming up: head for the gap beside it until the shrine is past.
+  const blocker = [...course.rocks, ...course.mud, ...course.water].find((b) => coming(b, 9));
+  if (blocker) [tx, ty] = [blocker.pass.x, Math.min(blocker.pass.y, self.y - 2)];
+  const trap = world.mochi.find((m) => m.ttl > 0 && m.owner !== who && coming(m, 8));
+  if (trap) tx = middleAt(course, trap.y) + (trap.x > middleAt(course, trap.y) ? -1.9 : 1.9);
+  // A deer in the way: go for the side it is not on.
+  const k = course.deer.findIndex((deer) => coming(deer, 7));
+  if (k >= 0) {
+    const deer = deerAt(course, k, world.tick);
+    const middle = middleAt(course, deer.y);
+    [tx, ty] = [middle + (deer.x > middle ? -1 : 1) * (course.half - SHRINE_R - 0.4), Math.min(deer.y, self.y - 2)];
+  }
+
+  const [dx, dy] = [tx - self.x, ty - self.y];
+  const distance = Math.sqrt(dx * dx + dy * dy) || 1;
+  const mood = waver(world.tick >> 4, who * 31 + 5);
+  return { x: (dx / distance - (dy / distance) * mood * skill.sway) * skill.drive, y: (dy / distance + (dx / distance) * mood * skill.sway) * skill.drive };
+}
+
+/** Whether a driver holding a power would fire it now. */
+function wouldFire(world: Carry, who: number, skill: Skill) {
+  const [self, other] = [world.shrines[who], world.shrines[1 - who]];
+  if (!self.item || world.tick % Math.max(skill.patience, 1) !== 0) return false;
+  const item = ITEMS[self.item];
+  if (item === "rocket") return Math.abs(other.y - self.y) < 45;
+  // Mochi is dropped behind, so it only helps from in front.
+  if (item === "mochi") return other.y - self.y > 3 && other.y - self.y < 16;
+  if (item === "salt") return world.oni - self.y < 11;
+  return true;
+}
+
+function fire(world: Carry, who: number, say: (kind: CarryEvent["kind"], who: number, power?: number) => void) {
+  const [self, other] = [world.shrines[who], world.shrines[1 - who]];
+  const item = ITEMS[self.item];
+  self.item = 0;
+  const course = courseFor(world.stage);
+  if (item === "rocket") {
+    const slot = world.rockets.find((r) => r.ttl === 0) ?? world.rockets[0];
+    // It flies along the street at where the other shrine is now, so swerving gets out of its way.
+    Object.assign(slot, { owner: who, y: self.y, off: other.x - middleAt(course, other.y), dir: other.y < self.y ? -1 : 1, ttl: ROCKET_TICKS });
+    say("rocket", who);
+  } else if (item === "mochi") {
+    const slot = world.mochi.find((m) => m.ttl === 0) ?? world.mochi[0];
+    Object.assign(slot, { owner: who, x: self.x, y: self.y + PATCH_R + 0.6, ttl: MOCHI_TICKS });
+    say("mochi", who);
+  } else if (item === "charm") {
+    self.shield = CHARM_TICKS;
+    say("charm", who);
+  } else if (item === "salt") {
+    world.oni += SALT;
+    say("salt", who);
+  }
+}
+
+/** Advances the race one tick, in place. */
 export function stepCarry(world: Carry, inputs: Input[]): CarryEvent[] {
   const events: CarryEvent[] = [];
-  const say = (kind: CarryEvent["kind"], power = 0) => events.push({ kind, x: world.x, y: world.y, power });
+  const [ours, theirs] = world.shrines;
+  const say = (kind: CarryEvent["kind"], who: number, power = 0) =>
+    events.push({ kind, who, x: world.shrines[who].x, y: world.shrines[who].y, power });
   const course = courseFor(world.stage);
+  if (carryOver(world)) return events;
   world.tick++;
-  if (world.done) return events;
 
-  let [sumX, sumY, effort, carriers, calling] = [0, 0, 0, 0, 0];
+  // Our carriers: their pushes add up, and their calls and held buttons are counted.
+  let [sumX, sumY, effort, carriers, calling, holding, using] = [0, 0, 0, 0, 0, 0, false];
   for (let i = 0; i < world.calls.length; i++) {
     if (world.gone[i]) continue;
     const input = inputs[i] ?? IDLE;
@@ -143,6 +337,8 @@ export function stepCarry(world: Carry, inputs: Input[]): CarryEvent[] {
     if (input.dash && !world.held[i]) world.calls[i] = CALL_TICKS;
     world.held[i] = input.dash;
     if (world.calls[i] > 0) calling++;
+    if (input.dash) holding++;
+    using ||= !!input.use;
 
     let { x, y } = input;
     const length = Math.sqrt(x * x + y * y);
@@ -152,146 +348,199 @@ export function stepCarry(world: Carry, inputs: Input[]): CarryEvent[] {
     sumY += y;
     effort += Math.min(length, 1);
   }
-  world.tilt = Math.max(world.tilt - 0.004, 0);
-  if (world.rest > 0) world.rest--;
-  if (world.stun > 0) {
-    world.stun--;
-    return events;
-  }
-  if (!carriers) return events;
-
   const pull = Math.sqrt(sumX * sumX + sumY * sumY);
-  world.vx += (sumX / carriers) * ACCEL;
-  world.vy += (sumY / carriers) * ACCEL;
-  // Pulling apart tilts the shrine. Squared, so carriers who roughly agree are not punished.
-  if (effort > 0.5) world.tilt += (1 - pull / effort) ** 2 * 0.02;
+  const rival = RIVALS[BOT_LEVELS[world.level]];
+  const rivalPush = steer(world, RIVAL, rival);
+  const pushes: Point[] = [carriers ? { x: sumX / carriers, y: sumY / carriers } : { x: 0, y: 0 }, rivalPush];
 
-  if (calling === carriers && world.rest === 0) {
-    // Everyone called together: a burst the way they are pushing, or straight on.
-    const speed = Math.sqrt(world.vx * world.vx + world.vy * world.vy);
-    const [dx, dy] = pull > 0.2 ? [sumX / pull, sumY / pull] : speed > 0.5 ? [world.vx / speed, world.vy / speed] : [0, -1];
-    world.vx += dx * HEAVE;
-    world.vy += dy * HEAVE;
-    world.rest = HEAVE_REST;
-    world.calls.fill(0);
-    say("heave");
-  }
+  const shaking = quakeAt(course, world.tick);
+  if (shaking && !quakeAt(course, world.tick - 1)) say("rumble", US);
+  if (shaking === 2 && quakeAt(course, world.tick - 1) === 1) say("quake", US);
+  // Everyone holding on braces our shrine. The rival braces if it is good enough.
+  const braced = [carriers > 0 && holding === carriers, world.level === 2 || (world.level === 1 && waver(world.tick >> 7, 77) > 0)];
 
-  world.vx *= DRAG;
-  world.vy *= DRAG;
-  world.x += world.vx * DT;
-  world.y += world.vy * DT;
+  if (carriers && using && ours.item && !ours.stun) fire(world, US, say);
+  if (wouldFire(world, RIVAL, rival) && !theirs.stun) fire(world, RIVAL, say);
 
-  const knock = (nx: number, ny: number) => {
-    const into = world.vx * nx + world.vy * ny;
-    if (into <= 0) return;
-    world.vx -= 1.5 * into * nx;
-    world.vy -= 1.5 * into * ny;
-    world.tilt += Math.min(into * 0.04, 0.4);
-    if (into > 2) say("knock", into);
-  };
+  world.shrines.forEach((shrine, who) => {
+    shrine.tilt = Math.max(shrine.tilt - 0.004, 0);
+    if (shrine.rest > 0) shrine.rest--;
+    if (shrine.shield > 0) shrine.shield--;
+    if (shrine.stun > 0) return void shrine.stun--;
 
-  // The walls: keep the shrine within the street around the nearest stretch of its middle line.
-  let [nearest, cx, cy] = [Infinity, 0, 0];
-  for (let i = Math.max(world.seg - 1, 0); i <= Math.min(world.seg + 1, SEGMENTS - 1); i++) {
-    const [a, b] = [course.points[i], course.points[i + 1]];
-    const [ex, ey] = [b.x - a.x, b.y - a.y];
-    const along = Math.max(0, Math.min(1, ((world.x - a.x) * ex + (world.y - a.y) * ey) / (ex * ex + ey * ey)));
-    const [px, py] = [a.x + ex * along, a.y + ey * along];
-    const d = (world.x - px) ** 2 + (world.y - py) ** 2;
-    if (d < nearest) [nearest, cx, cy, world.seg] = [d, px, py, i];
-  }
-  const fromMiddle = Math.sqrt(nearest);
-  const room = course.half - SHRINE_R;
-  if (fromMiddle > room) {
-    const [nx, ny] = [(world.x - cx) / fromMiddle, (world.y - cy) / fromMiddle];
-    world.x = cx + nx * room;
-    world.y = cy + ny * room;
-    knock(nx, ny);
-  }
+    const inside = (p: Point) => (p.x - shrine.x) ** 2 + (p.y - shrine.y) ** 2 < PATCH_R * PATCH_R;
+    const wet = course.water.some(inside);
+    const stuck = course.mud.some(inside) || world.mochi.some((m) => m.ttl > 0 && m.owner !== who && inside(m));
+    const push = pushes[who];
+    // On water the shrine barely answers and keeps sliding; in mud or mochi it crawls.
+    shrine.vx += push.x * ACCEL * (wet ? 0.25 : 1);
+    shrine.vy += push.y * ACCEL * (wet ? 0.25 : 1);
 
-  for (const drum of course.drums) {
-    const [dx, dy] = [drum.x - world.x, drum.y - world.y];
-    const distance = Math.sqrt(dx * dx + dy * dy);
-    if (distance >= SHRINE_R + DRUM_R || distance === 0) continue;
-    const [nx, ny] = [dx / distance, dy / distance];
-    world.x = drum.x - nx * (SHRINE_R + DRUM_R);
-    world.y = drum.y - ny * (SHRINE_R + DRUM_R);
-    knock(nx, ny);
-  }
+    if (who === US) {
+      // Pulling apart tilts the shrine. Squared, so carriers who roughly agree are not punished.
+      if (effort > 0.5) shrine.tilt += (1 - pull / effort) ** 2 * 0.02;
+      if (carriers && calling === carriers && shrine.rest === 0) {
+        // Everyone called together: a burst the way they are pushing, or straight on.
+        const [dx, dy] = pull > 0.2 ? [sumX / pull, sumY / pull] : [0, -1];
+        [shrine.vx, shrine.vy, shrine.rest] = [shrine.vx + dx * HEAVE, shrine.vy + dy * HEAVE, HEAVE_REST];
+        world.calls.fill(0);
+        say("heave", US);
+      }
+    } else if (rival.heave && shrine.rest === 0 && world.tick % rival.heave === 0) {
+      [shrine.vx, shrine.vy, shrine.rest] = [shrine.vx + push.x * HEAVE, shrine.vy + push.y * HEAVE, HEAVE_REST];
+      say("heave", RIVAL);
+    }
 
-  course.offerings.forEach((offering, k) => {
-    if (world.taken & (1 << k) || (offering.x - world.x) ** 2 + (offering.y - world.y) ** 2 > TAKE_R * TAKE_R) return;
-    world.taken |= 1 << k;
-    say("take", k);
+    if (shaking === 2) {
+      shrine.vx += waver(world.tick >> 2, 900 + world.stage) * (braced[who] ? 0.35 : 0.9);
+      if (!braced[who]) shrine.tilt += 0.009;
+    }
+
+    const drag = wet ? 0.975 : stuck ? 0.8 : DRAG;
+    shrine.vx *= drag;
+    shrine.vy *= drag;
+    shrine.x += shrine.vx * DT;
+    shrine.y += shrine.vy * DT;
+
+    const knock = (nx: number, ny: number) => {
+      const into = shrine.vx * nx + shrine.vy * ny;
+      if (into <= 0) return;
+      shrine.vx -= 1.5 * into * nx;
+      shrine.vy -= 1.5 * into * ny;
+      shrine.tilt += Math.min(into * 0.04, 0.4);
+      if (into > 2) say("knock", who, into);
+    };
+
+    // The walls: keep the shrine within the street around the nearest stretch of its middle line.
+    let [nearest, cx, cy] = [Infinity, 0, 0];
+    for (let i = Math.max(shrine.seg - 1, 0); i <= Math.min(shrine.seg + 1, SEGMENTS - 1); i++) {
+      const [a, b] = [course.points[i], course.points[i + 1]];
+      const [ex, ey] = [b.x - a.x, b.y - a.y];
+      const along = Math.max(0, Math.min(1, ((shrine.x - a.x) * ex + (shrine.y - a.y) * ey) / (ex * ex + ey * ey)));
+      const [px, py] = [a.x + ex * along, a.y + ey * along];
+      const d = (shrine.x - px) ** 2 + (shrine.y - py) ** 2;
+      if (d < nearest) [nearest, cx, cy, shrine.seg] = [d, px, py, i];
+    }
+    const fromMiddle = Math.sqrt(nearest);
+    const room = course.half - SHRINE_R;
+    if (fromMiddle > room) {
+      const [nx, ny] = [(shrine.x - cx) / fromMiddle, (shrine.y - cy) / fromMiddle];
+      [shrine.x, shrine.y] = [cx + nx * room, cy + ny * room];
+      knock(nx, ny);
+      // Scraping along a wall is slow, so the street has to be steered, not leaned on.
+      [shrine.vx, shrine.vy] = [shrine.vx * 0.9, shrine.vy * 0.9];
+    }
+
+    const solid = (p: Point, radius: number) => {
+      const [dx, dy] = [p.x - shrine.x, p.y - shrine.y];
+      const distance = Math.sqrt(dx * dx + dy * dy);
+      if (distance >= SHRINE_R + radius || distance === 0) return;
+      const [nx, ny] = [dx / distance, dy / distance];
+      [shrine.x, shrine.y] = [p.x - nx * (SHRINE_R + radius), p.y - ny * (SHRINE_R + radius)];
+      knock(nx, ny);
+    };
+    for (const rock of course.rocks) solid(rock, ROCK_R);
+    course.deer.forEach((_, k) => solid(deerAt(course, k, world.tick), DEER_R));
+
+    course.boxes.forEach((box, k) => {
+      if (shrine.item || world.boxes & (1 << k) || (box.x - shrine.x) ** 2 + (box.y - shrine.y) ** 2 > TAKE_R * TAKE_R) return;
+      world.boxes |= 1 << k;
+      // The shrine that is behind is likelier to get something to catch up with.
+      const behind = world.shrines[1 - who].y < shrine.y - 10;
+      const pool = behind ? [1, 4, 1, 3] : [2, 3, 1, 2];
+      shrine.item = pool[Math.min(Math.floor(((waver(k * 7 + who, 500 + world.stage) + 1) / 2) * pool.length), pool.length - 1)];
+      say("box", who, k);
+    });
   });
 
-  if (world.tilt >= 1) {
-    [world.tilt, world.stun, world.vx, world.vy] = [0.35, STUN_TICKS, 0, 0];
-    world.drops++;
-    say("drop");
+  // The shrines ram each other: equal weight, and both are shaken by how hard they met.
+  const [dx, dy] = [theirs.x - ours.x, theirs.y - ours.y];
+  const apart = Math.sqrt(dx * dx + dy * dy);
+  if (apart < SHRINE_R * 2 && apart > 0) {
+    const [nx, ny] = [dx / apart, dy / apart];
+    const closing = (theirs.vx - ours.vx) * nx + (theirs.vy - ours.vy) * ny;
+    if (closing < 0) {
+      const push = (-1.7 * closing) / 2;
+      [ours.vx, ours.vy, theirs.vx, theirs.vy] = [ours.vx - push * nx, ours.vy - push * ny, theirs.vx + push * nx, theirs.vy + push * ny];
+      for (const [who, shrine] of world.shrines.entries()) {
+        if (closing > -2) continue;
+        if (shrine.shield > 0) {
+          shrine.shield = 0;
+          say("block", who);
+        } else shrine.tilt += Math.min(-closing * 0.035, 0.35);
+      }
+      if (closing < -2) say("ram", US, -closing);
+    }
+    const overlap = (SHRINE_R * 2 - apart) / 2;
+    [ours.x, ours.y, theirs.x, theirs.y] = [ours.x - nx * overlap, ours.y - ny * overlap, theirs.x + nx * overlap, theirs.y + ny * overlap];
   }
-  if (world.y <= course.points[SEGMENTS].y + 1) {
-    world.done = true;
-    say("gate");
+
+  for (const rocket of world.rockets) {
+    if (rocket.ttl === 0) continue;
+    rocket.ttl--;
+    rocket.y += rocket.dir * ROCKET_SPEED;
+    const target = world.shrines[1 - rocket.owner];
+    const x = middleAt(course, rocket.y) + rocket.off;
+    if (Math.abs(rocket.y - target.y) > 1.3 || Math.abs(x - target.x) > SHRINE_R + 0.7) continue;
+    rocket.ttl = 0;
+    if (target.shield > 0) {
+      target.shield = 0;
+      say("block", 1 - rocket.owner);
+    } else {
+      [target.tilt, target.vx, target.vy] = [target.tilt + 0.6, target.vx * 0.35, target.vy * 0.35];
+      say("boom", 1 - rocket.owner);
+    }
   }
+  for (const mochi of world.mochi) if (mochi.ttl > 0) mochi.ttl--;
+
+  // The oni only ever speeds up.
+  world.oni -= (STAGES[Math.min(world.stage, STAGES.length - 1)].oni + (world.tick / TICK_RATE) * 0.035) * DT;
+  world.shrines.forEach((shrine, who) => {
+    if (shrine.tilt >= 1 && !shrine.stun) {
+      [shrine.tilt, shrine.stun, shrine.vx, shrine.vy] = [0.35, STUN_TICKS, 0, 0];
+      say("drop", who);
+    }
+    if (shrine.y <= course.points[SEGMENTS].y + 1) {
+      shrine.done = true;
+      say("gate", who);
+    } else if (world.oni <= shrine.y + 1.5) {
+      shrine.out = true;
+      say("caught", who);
+    }
+  });
   return events;
 }
 
-export const carryOver = (world: Carry) => world.done || world.tick >= STAGE_TICKS;
+export const carryOver = (world: Carry) => world.tick >= STAGE_TICKS || world.shrines.some((shrine) => shrine.done || shrine.out);
 
-export function offeringsTaken(world: Carry) {
-  let count = 0;
-  for (let bits = world.taken; bits; bits >>>= 1) count += bits & 1;
-  return count;
+/** Whether our shrine took the stage: through the gate first, or the rival caught, or further on when time ran out. */
+export function carryWon(world: Carry) {
+  const [ours, theirs] = world.shrines;
+  if (ours.done || theirs.done) return ours.done;
+  if (ours.out || theirs.out) return !ours.out;
+  return ours.y < theirs.y;
 }
 
-/** The team's points for a stage: offerings, a bonus for reaching the gate and for time left, less drops. */
-export function carryPoints(world: Carry) {
-  const gate = world.done ? 5 + Math.floor((STAGE_TICKS - world.tick) / TICK_RATE / 4) : 0;
-  return Math.max(offeringsTaken(world) + gate - world.drops, 0);
+/** How far down the street each one is, from 0 at the start to 1 at the gate. */
+export function carryProgress(world: Carry) {
+  const length = SEGMENTS * SEGMENT;
+  const share = (y: number) => Math.max(0, Math.min(-y / length, 1));
+  return { us: share(world.shrines[US].y), rival: share(world.shrines[RIVAL].y), oni: share(world.oni) };
 }
 
-/** One to three stars for a match total. */
-export const mikoshiStars = (total: number) => (total >= 100 ? 3 : total >= 70 ? 2 : 1);
-
-/** How each level carries: how hard it pushes, how far its aim wanders, how much it goes for offerings, and how many ticks it takes to answer a "wasshoi". */
-const BOTS: Record<BotLevel, { drive: number; sway: number; greed: number; react: number; calls: number }> = {
-  easy: { drive: 0.7, sway: 0.5, greed: 0, react: 10, calls: 0 },
-  normal: { drive: 0.9, sway: 0.25, greed: 0.5, react: 5, calls: 240 },
-  hard: { drive: 1, sway: 0.08, greed: 0.85, react: 1, calls: 150 },
+/** How each level carries on our team: a driver's skill, plus how many ticks it takes to answer a "wasshoi" and how often it starts one. */
+const BOTS: Record<BotLevel, Skill & { react: number; calls: number }> = {
+  easy: { drive: 0.7, sway: 0.5, greed: 0, heave: 0, patience: 120, react: 10, calls: 0 },
+  normal: { drive: 0.9, sway: 0.25, greed: 0.5, heave: 0, patience: 50, react: 5, calls: 240 },
+  hard: { drive: 1, sway: 0.08, greed: 0.85, heave: 0, patience: 12, react: 1, calls: 150 },
 };
 
-/** A bot carrier: it follows the street, leans toward offerings, steers round drums, and joins a "wasshoi". */
+/** A bot carrier on our team: it steers like a driver, joins a "wasshoi", holds on in an earthquake, and fires powers. */
 export function botCarry(world: Carry, me: number, level: BotLevel = "normal"): Input {
-  if (world.gone[me] || world.done || world.stun > 0) return IDLE;
+  const shrine = world.shrines[US];
+  if (world.gone[me] || carryOver(world) || shrine.stun > 0) return IDLE;
   const bot = BOTS[level];
-  const course = courseFor(world.stage);
-  const ahead = course.points[Math.min(world.seg + 1, SEGMENTS)];
-  // Close to the next corner, look past it.
-  const corner = (ahead.x - world.x) ** 2 + (ahead.y - world.y) ** 2 < 16 ? course.points[Math.min(world.seg + 2, SEGMENTS)] : ahead;
-  let [tx, ty] = [corner.x, corner.y];
-
-  // Offering k lies on segment k + 1.
-  for (const k of [world.seg - 1, world.seg]) {
-    const offering = course.offerings[k];
-    if (!offering || world.taken & (1 << k) || offering.y > world.y - 0.5) continue;
-    [tx, ty] = [tx + (offering.x - tx) * bot.greed, ty + (offering.y - ty) * bot.greed];
-    break;
-  }
-
-  // A drum coming up: head for the gap beside it until the shrine is past.
-  for (const drum of course.drums) {
-    if (drum.y > world.y + 1 || drum.y < world.y - 9) continue;
-    [tx, ty] = [drum.pass.x, Math.min(drum.pass.y, world.y - 2)];
-    break;
-  }
-  const [dx, dy] = [tx - world.x, ty - world.y];
-  const distance = Math.sqrt(dx * dx + dy * dy) || 1;
-
-  const mood = waver(world.tick >> 4, me);
-  const x = (dx / distance - (dy / distance) * mood * bot.sway) * bot.drive;
-  const y = (dy / distance + (dx / distance) * mood * bot.sway) * bot.drive;
+  const push = steer(world, US, bot);
 
   // Join a call once it has been open long enough for this level to notice; better bots also start one.
   let heard = 0;
@@ -299,14 +548,21 @@ export function botCarry(world: Carry, me: number, level: BotLevel = "normal"): 
     if (i !== me && !world.gone[i]) heard = Math.max(heard, call);
   });
   const joins = heard > 0 && world.calls[me] === 0 && CALL_TICKS - heard >= bot.react;
-  const starts = bot.calls > 0 && world.rest === 0 && world.calls[me] === 0 && (world.tick + me * 7) % bot.calls === 0;
-  return { x, y, dash: joins || starts };
+  const starts = bot.calls > 0 && shrine.rest === 0 && world.calls[me] === 0 && (world.tick + me * 7) % bot.calls === 0;
+  const braces = level !== "easy" && quakeAt(courseFor(world.stage), world.tick) > 0;
+  return { ...push, dash: joins || starts || braces, use: wouldFire(world, US, bot) };
 }
 
-const HEAD = 13;
+const HEAD = 5;
+const SHRINE_FIELDS = 12;
+const SLOT_FIELDS = 5;
+const FIXED = HEAD + SHRINE_FIELDS * 2 + SLOTS * SLOT_FIELDS + SLOTS * 4;
 
 export const packCarry = (w: Carry) => [
-  w.tick, w.stage, w.x, w.y, w.vx, w.vy, w.seg, w.tilt, w.stun, w.rest, w.taken, w.drops, w.done ? 1 : 0,
+  w.tick, w.stage, w.level, w.oni, w.boxes,
+  ...w.shrines.flatMap((s) => [s.x, s.y, s.vx, s.vy, s.seg, s.tilt, s.stun, s.rest, s.item, s.shield, s.out ? 1 : 0, s.done ? 1 : 0]),
+  ...w.rockets.flatMap((r) => [r.owner, r.y, r.off, r.dir, r.ttl]),
+  ...w.mochi.flatMap((m) => [m.owner, m.x, m.y, m.ttl]),
   ...w.calls,
   ...w.held.map(Number),
   ...w.gone.map(Number),
@@ -315,20 +571,45 @@ export const packCarry = (w: Carry) => [
 ];
 
 export function unpackCarry(p: number[]): Carry {
-  const seats = (p.length - HEAD) / 5;
-  const part = (n: number) => p.slice(HEAD + seats * n, HEAD + seats * (n + 1));
-  const [tick, stage, x, y, vx, vy, seg, tilt, stun, rest, taken, drops, done] = p;
-  return { tick, stage, x, y, vx, vy, seg, tilt, stun, rest, taken, drops, done: done === 1, calls: part(0), held: part(1).map(Boolean), gone: part(2).map(Boolean), pushX: part(3), pushY: part(4) };
+  const shrine = (at: number): Shrine => {
+    const [x, y, vx, vy, seg, tilt, stun, rest, item, shield, out, done] = p.slice(at, at + SHRINE_FIELDS);
+    return { x, y, vx, vy, seg, tilt, stun, rest, item, shield, out: out === 1, done: done === 1 };
+  };
+  const rocketsAt = HEAD + SHRINE_FIELDS * 2;
+  const mochiAt = rocketsAt + SLOTS * SLOT_FIELDS;
+  const seats = (p.length - FIXED) / 5;
+  const part = (n: number) => p.slice(FIXED + seats * n, FIXED + seats * (n + 1));
+  return {
+    tick: p[0],
+    stage: p[1],
+    level: p[2],
+    oni: p[3],
+    boxes: p[4],
+    shrines: [shrine(HEAD), shrine(HEAD + SHRINE_FIELDS)],
+    rockets: Array.from({ length: SLOTS }, (_, i) => {
+      const [owner, y, off, dir, ttl] = p.slice(rocketsAt + i * SLOT_FIELDS, rocketsAt + (i + 1) * SLOT_FIELDS);
+      return { owner, y, off, dir, ttl };
+    }),
+    mochi: Array.from({ length: SLOTS }, (_, i) => {
+      const [owner, x, y, ttl] = p.slice(mochiAt + i * 4, mochiAt + (i + 1) * 4);
+      return { owner, x, y, ttl };
+    }),
+    calls: part(0),
+    held: part(1).map(Boolean),
+    gone: part(2).map(Boolean),
+    pushX: part(3),
+    pushY: part(4),
+  };
 }
 
-/** Mikoshi as the match runner and the phones' prediction see it. Everyone scores the same. */
+/** Mikoshi as the match runner and the phones' prediction see it. The whole team scores a point for a stage won. */
 export const mikoshiRules: MatchRules<Carry, CarryEvent> = {
   roundTicks: STAGE_TICKS,
   create: createCarry,
   step: stepCarry,
   tick: (world) => world.tick,
   over: carryOver,
-  points: (world) => world.calls.map(() => carryPoints(world)),
+  points: (world) => world.calls.map(() => (carryWon(world) ? 1 : 0)),
   bot: botCarry,
   drop: (world, seat) => void (world.gone[seat] = true),
   pack: packCarry,

@@ -250,7 +250,7 @@ export function unpackWorld(packed: number[]): World {
 /** Oshikura as the match runner and the phones' prediction see it. */
 export const oshikuraRules: MatchRules<World, Hit> = {
   roundTicks: ROUND_TICKS,
-  create: createWorld,
+  create: (seats, round) => createWorld(seats, round),
   // Soft contact is left out, so only real bumps are shown and heard.
   step: (world, inputs) => step(world, inputs).filter((hit) => hit.power >= BUMP_MIN),
   tick: (world) => world.tick,

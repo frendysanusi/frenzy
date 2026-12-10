@@ -1,6 +1,6 @@
 import { type Client, Room, ServerError } from "@colyseus/core";
 import { type SchemaType, schema, t } from "@colyseus/schema";
-import { GAMES, MATCH_RULES, ROOM_FULL, ROOM_MAX, SEAT_HOLD, type StartRequest, botLevels, canStart, cleanName } from "@frenzy/shared";
+import { BOT_LEVELS, GAMES, MATCH_RULES, ROOM_FULL, ROOM_MAX, SEAT_HOLD, type StartRequest, botLevels, canStart, cleanName } from "@frenzy/shared";
 import { Match } from "./Match.ts";
 
 const Player = schema(
@@ -54,7 +54,8 @@ export class LobbyRoom extends Room<{ state: SchemaType<typeof LobbyState> }> {
       this.state.game = game.id;
       this.state.bots = bots.length;
       const players = [...this.state.players.entries()].map(([id, p]) => ({ id, name: p.name }));
-      this.match = new Match(this, MATCH_RULES[game.id], players, bots, () => {
+      const rival = BOT_LEVELS.find((level) => level === request?.rival) ?? "normal";
+      this.match = new Match(this, MATCH_RULES[game.id], players, bots, rival, () => {
         this.match = undefined;
         this.state.game = "";
         this.state.bots = 0;

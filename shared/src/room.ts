@@ -36,6 +36,8 @@ export type BotLevel = (typeof BOT_LEVELS)[number];
 export interface StartRequest {
   game: string;
   bots: BotLevel[];
+  /** The level of the game's own opponent, in games that have one. */
+  rival?: BotLevel;
 }
 
 export const cleanName = (name: unknown) => (typeof name === "string" ? name.trim().slice(0, NAME_MAX) : "");

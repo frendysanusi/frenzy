@@ -38,6 +38,7 @@ export function GameScreen<World, Event>({ kit, room, me, t }: Props<World, Even
   const tags = useRef<(HTMLSpanElement | null)[]>([]);
   const delay = useRef(0);
   const dashNow = useRef(false);
+  const useNow = useRef(false);
 
   const [sound, setSound] = useStored("sound", true);
   const soundOn = useRef(sound);
@@ -116,12 +117,13 @@ export function GameScreen<World, Event>({ kit, room, me, t }: Props<World, Even
       let [x, y] = [thumb.dx, thumb.dy];
       for (const key of held) [x, y] = [x + (KEYS[key]?.[0] ?? 0), y + (KEYS[key]?.[1] ?? 0)];
       const dash = dashNow.current || held.has("Space");
-      dashNow.current = false;
-      return { x: Math.max(-1, Math.min(1, x)), y: Math.max(-1, Math.min(1, y)), dash };
+      const use = useNow.current || held.has("KeyE") || held.has("Enter");
+      [dashNow.current, useNow.current] = [false, false];
+      return { x: Math.max(-1, Math.min(1, x)), y: Math.max(-1, Math.min(1, y)), dash, use };
     };
 
     const onKey = (e: KeyboardEvent) => {
-      if (!(e.code in KEYS) && e.code !== "Space") return;
+      if (!(e.code in KEYS) && !["Space", "KeyE", "Enter"].includes(e.code)) return;
       e.preventDefault();
       if (e.type === "keydown") held.add(e.code);
       else held.delete(e.code);
@@ -244,17 +246,15 @@ export function GameScreen<World, Event>({ kit, room, me, t }: Props<World, Even
     [...all].sort((a, b) => b[by] - a[by]).map((seat) => ({ ...seat, place: 1 + all.filter((s) => s[by] > seat[by]).length }));
   const byScore = rank("score");
   const team = info?.scores[0] ?? 0;
-  const stars = kit.stars?.(team) ?? 0;
   const connection = hud.delay < 90 ? "good" : hud.delay < 200 ? "fair" : "poor";
 
   return (
-    <div className="osh" ref={stage}>
+    <div className="osh" data-game={kit.id} ref={stage}>
       <canvas ref={canvas} aria-label={text.scene} />
 
       <header className="osh-top">
         <span className="osh-pill">{g.round(round, ROUNDS)}</span>
         {phase === "play" && <span className="osh-pill osh-clock">{hud.seconds}</span>}
-        {phase === "play" && hud.tally && <span className="osh-pill osh-tally">{hud.tally}</span>}
         <span className={`osh-pill osh-delay is-${connection}`} title={g.delay}>
           {hud.delay} ms
         </span>
@@ -309,33 +309,30 @@ export function GameScreen<World, Event>({ kit, room, me, t }: Props<World, Even
             <h2>{phase === "podium" ? g.final : g.roundDone(round)}</h2>
             {kit.coop && (
               <p className="osh-total">
-                {phase === "podium" ? (
-                  <>
-                    <span aria-label={g.stars(stars)}>{"★".repeat(stars) + "☆".repeat(3 - stars)}</span>
-                    {g.points(team)}
-                  </>
-                ) : (
-                  `+${info.gained[0] ?? 0}`
-                )}
+                {phase === "podium"
+                  ? (kit.verdict?.(team, true, t) ?? g.points(team))
+                  : (kit.verdict?.(info.gained[0] ?? 0, false, t) ?? `+${info.gained[0] ?? 0}`)}
               </p>
             )}
-            <ol hidden={kit.coop}>
-              {(phase === "podium" ? byScore : rank("gained")).map((seat) => (
-                <li
-                  key={seat.i}
-                  className={phase === "podium" && seat.place === 1 ? "is-best" : ""}
-                  style={{ "--seat": SEAT_COLORS[seat.i] } as React.CSSProperties}
-                >
-                  <i>{seat.place}</i>
-                  <b />
-                  <span>
-                    {seat.name}
-                    {seat.i === mine && ` (${t.you})`}
-                  </span>
-                  {phase === "podium" ? <strong>{g.points(seat.score)}</strong> : seat.gained > 0 && <strong>+{seat.gained}</strong>}
-                </li>
-              ))}
-            </ol>
+            {!kit.coop && (
+              <ol>
+                {(phase === "podium" ? byScore : rank("gained")).map((seat) => (
+                  <li
+                    key={seat.i}
+                    className={phase === "podium" && seat.place === 1 ? "is-best" : ""}
+                    style={{ "--seat": SEAT_COLORS[seat.i] } as React.CSSProperties}
+                  >
+                    <i>{seat.place}</i>
+                    <b />
+                    <span>
+                      {seat.name}
+                      {seat.i === mine && ` (${t.you})`}
+                    </span>
+                    {phase === "podium" ? <strong>{g.points(seat.score)}</strong> : seat.gained > 0 && <strong>+{seat.gained}</strong>}
+                  </li>
+                ))}
+              </ol>
+            )}
             {phase === "podium" && <p className="osh-note">{g.backIn(hud.seconds)}</p>}
           </div>
         )}
@@ -347,7 +344,19 @@ export function GameScreen<World, Event>({ kit, room, me, t }: Props<World, Even
           <i style={{ "--level": hud.meter } as React.CSSProperties} />
         </span>
       )}
+      {phase === "play" && hud.race && (
+        <div className="osh-race" aria-hidden="true">
+          {(["chaser", "rival", "us"] as const).map((who) => (
+            <i key={who} className={`is-${who}`} style={{ "--at": hud.race![who] } as React.CSSProperties} />
+          ))}
+        </div>
+      )}
       <span className="osh-stick" ref={stick} hidden aria-hidden="true" />
+      {mine >= 0 && phase === "play" && hud.item && (
+        <button type="button" className="osh-use" onPointerDown={() => (useNow.current = true)}>
+          {hud.item}
+        </button>
+      )}
       {mine >= 0 && (
         <button
           type="button"

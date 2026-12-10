@@ -394,6 +394,43 @@ p.osh.osh-note { display: grid; place-content: center; border-radius: 0; }
 .osh-dash:active:not(:disabled) { scale: .92; }
 .osh-dash:disabled { opacity: .4; box-shadow: none; }
 
+.osh-use {
+  position: absolute; right: max(26px, env(safe-area-inset-right)); bottom: calc(max(26px, env(safe-area-inset-bottom)) + 106px);
+  width: 76px; height: 76px; border: 2px solid #ffffff88; border-radius: 20px;
+  background: linear-gradient(#ffe27a, #f5b82e); color: #2a1a1a; font: 700 15px var(--display);
+  box-shadow: 0 0 26px #ffd23f99, inset 0 2px 0 #ffffff88; animation: osh-pop .35s var(--spring);
+}
+.osh-use:active { scale: .92; }
+.osh-race {
+  position: absolute; right: 18px; top: 150px; bottom: 250px; width: 8px; border-radius: 99px;
+  background: #0b091480; border: 1px solid #ffffff66; pointer-events: none;
+}
+.osh-race i {
+  position: absolute; left: 50%; bottom: calc(var(--at) * 100%); translate: -50% 50%;
+  width: 20px; height: 20px; border: 2px solid #fff; border-radius: 50%; transition: bottom .12s linear;
+}
+.osh-race .is-us { background: #ffd23f; width: 24px; height: 24px; }
+.osh-race .is-rival { background: #5b4a8a; }
+.osh-race .is-chaser { background: #c2211c; border-radius: 5px; rotate: 45deg; }
+
+/* Mikoshi wears paper talismans instead of Oshikura's night-sky pills. */
+.osh[data-game="mikoshi"] { background: #27356f; }
+.osh[data-game="mikoshi"] :is(.osh-pill, .osh-scores li, .osh-note, .osh-tag, .osh-card) {
+  border: 2px solid #c2211c; border-radius: 5px; background: #fdf3d7; color: #2a1a1a;
+  backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: 2px 3px 0 #2a1a1a55;
+}
+.osh[data-game="mikoshi"] .osh-card { padding: 22px 26px; border-width: 3px; }
+.osh[data-game="mikoshi"] .osh-card .osh-note { border: 0; box-shadow: none; color: #6b4a3a; }
+.osh[data-game="mikoshi"] .osh-total { color: #c2211c; }
+.osh[data-game="mikoshi"] .osh-tag.is-me { background: var(--seat); }
+.osh[data-game="mikoshi"] .osh-delay { color: #6b4a3a; }
+.osh[data-game="mikoshi"] .osh-sound { color: #2a1a1a; }
+.osh[data-game="mikoshi"] .osh-meter i { background: linear-gradient(90deg, #c2211c calc(var(--level) * 100%), #2a1a1a26 0); }
+.osh[data-game="mikoshi"] .osh-count { text-shadow: 0 6px 0 #c2211c, 0 0 40px #fff1c4; }
+.osh[data-game="mikoshi"] .osh-dash {
+  border-radius: 18px; border-color: #fdf3d7; background: #c2211c; box-shadow: 3px 4px 0 #2a1a1a66; rotate: -4deg;
+}
+
 @media (max-width: 640px) {
   :root { --pad: max(14px, env(safe-area-inset-left), env(safe-area-inset-right)); }
   .top { height: 58px; }

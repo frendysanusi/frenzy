@@ -21,6 +21,7 @@ export function App() {
   const [storedLang, setLang] = useStored<Lang>("lang", "id");
   const [theme, setTheme] = useStored<Theme>("theme", "system");
   const [botPick, setBotPick] = useStored<BotLevel[]>("bots", []);
+  const [rival, setRival] = useStored<BotLevel>("rival", "normal");
   const [room] = useState(roomCode);
   const { status, view, me, send, room: joined } = useRoom(room, name);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -202,8 +203,10 @@ export function App() {
         isHost={!!self?.host}
         bots={bots}
         onBots={setBotPick}
+        rival={rival}
+        onRival={setRival}
         onVote={() => openGame && send("vote", openGame.id)}
-        onStart={() => openGame && send("start", { game: openGame.id, bots })}
+        onStart={() => openGame && send("start", { game: openGame.id, bots, rival })}
         onClose={() => setOpenId(null)}
       />
 

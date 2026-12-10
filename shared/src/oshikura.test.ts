@@ -180,8 +180,9 @@ describe("the wire format", () => {
   });
 
   it("clamps and cleans an input from a phone", () => {
-    expect(unpackInput(packInput({ x: 0.5, y: -1, dash: true }))).toEqual({ x: 0.5, y: -1, dash: true });
-    expect(unpackInput([9999, "x", 7])).toEqual({ x: 1, y: 0, dash: false });
-    expect(unpackInput("nonsense")).toEqual(IDLE);
+    expect(unpackInput(packInput({ x: 0.5, y: -1, dash: true }))).toEqual({ x: 0.5, y: -1, dash: true, use: false });
+    expect(unpackInput(packInput({ x: 0, y: 0, dash: false, use: true })).use).toBe(true);
+    expect(unpackInput([9999, "x", 7, 7])).toEqual({ x: 1, y: 0, dash: false, use: false });
+    expect(unpackInput("nonsense")).toEqual({ ...IDLE, use: false });
   });
 });

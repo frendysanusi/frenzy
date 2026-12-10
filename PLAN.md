@@ -142,7 +142,7 @@ Done when 1 to 5 phones can play a full match, with bots filling in, and return 
 
 ### 4. Second game (built; not yet measured on phones)
 
-Mikoshi, a co-op carry. Adding a game now means three things: its rules in `shared/` (implementing `MatchRules`), its scene and kit under `web/src/games/`, and a catalogue entry.
+Mikoshi, reworked on 10 December into a race against a rival shrine with an oni chasing, hazards and powers. Adding a game now means three things: its rules in `shared/` (implementing `MatchRules`), its scene and kit under `web/src/games/`, and a catalogue entry.
 
 Same steps as milestone 3. Prefer a co-op game, to balance a competitive first one.
 

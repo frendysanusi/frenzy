@@ -51,6 +51,7 @@ export class Match<World, Event> {
   /** Seats whose player has left for good. */
   private gone = new Set<number>();
   private room: Room;
+  private rival: BotLevel;
   private onEnd: () => void;
 
   constructor(
@@ -58,9 +59,11 @@ export class Match<World, Event> {
     rules: MatchRules<World, Event>,
     players: { id: string; name: string }[],
     bots: BotLevel[],
+    rival: BotLevel,
     onEnd: () => void
   ) {
     this.room = room;
+    this.rival = rival;
     this.rules = rules;
     this.onEnd = onEnd;
     const all: Pick<Seat, "id" | "name" | "level">[] = [
@@ -69,7 +72,7 @@ export class Match<World, Event> {
     ];
     this.seats = all.map((p) => ({ ...p, queue: [], input: IDLE, ack: 0 }));
     this.scores = this.seats.map(() => 0);
-    this.world = rules.create(this.seats.length, 0);
+    this.world = rules.create(this.seats.length, 0, rival);
     this.timer = setInterval(() => this.catchUp(), TICK_MS / 2);
     this.announce();
   }
@@ -90,7 +93,7 @@ export class Match<World, Event> {
     else this.room.broadcast("game", info);
   }
 
-  /** Takes `[seq, x, y, dash]` from a phone. */
+  /** Takes `[seq, x, y, dash, use]` from a phone. */
   input(sessionId: string, message: unknown) {
     const seat = this.seats.find((s) => s.id === sessionId);
     const seq = Array.isArray(message) ? message[0] : null;
@@ -169,7 +172,7 @@ export class Match<World, Event> {
 
   private nextRound() {
     this.round++;
-    this.world = this.rules.create(this.seats.length, this.round);
+    this.world = this.rules.create(this.seats.length, this.round, this.rival);
     for (const i of this.gone) this.rules.drop(this.world, i);
     this.enter("countdown", COUNTDOWN_TICKS);
     this.announce();

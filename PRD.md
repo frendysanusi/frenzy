@@ -125,12 +125,16 @@ Not built yet: sound, and something to do after being knocked out.
 
 ### Mikoshi
 
-Everyone carries one portable festival shrine down a lantern-lit street. It is the co-op counterpart to Oshikura: the team wins or loses together.
+A *kenka matsuri*, a fighting festival. Everyone in the room is a fox carrying one portable shrine, racing a rival shrine carried by tanuki (bots), down a festival street at sunset, while an oni chases both.
 
-- 2 to 5 players; bots hold empty corners.
-- The shrine moves by the average of everyone's steering. Pulling apart, or knocking into walls and drums, tilts it; at full tilt it drops for a moment and costs a point.
-- Tap "Wasshoi!" within about half a second of each other for a burst of speed.
-- Three streets of up to 60 seconds, each narrower and more winding. The team scores offerings collected, plus a bonus for reaching the gate and for time left. The total earns one to three stars.
+- 1 to 5 players on one shrine; the host may add bot carriers. The host also sets the rival's level.
+- The shrine moves by the average of everyone's steering. Pulling apart, knocks and rams tilt it; at full tilt it drops for a moment.
+- Tap "Wasshoi!" within about half a second of each other for a burst of speed. Hold it together to brace for an earthquake.
+- The street has mud (very slow), water (slippery), rocks, deer that cross, and earthquakes.
+- Gift boxes give one power at a time, fired by any carrier: a rocket, a mochi trap, a charm that blocks a hit, or salt that throws the oni back. The rival uses them too, and the shrine that is behind gets better ones.
+- First to the gate wins the stage. A shrine the oni catches loses it. Three stages, each harder; the score is stages won.
+
+Not built yet: a two-human-team mode for four or five players, a bridge with no walls, and more powers.
 
 ## Open questions
 

@@ -17,13 +17,16 @@ interface Props {
   /** A level for each bot the host has chosen. */
   bots: BotLevel[];
   onBots: (bots: BotLevel[]) => void;
+  /** The level of the game's own opponent, where it has one. */
+  rival: BotLevel;
+  onRival: (rival: BotLevel) => void;
   onVote: () => void;
   /** Asks the room to start; the host's request is the only one it accepts. */
   onStart: () => void;
   onClose: () => void;
 }
 
-export function GameSheet({ game, lang, t, groupSize, voted, votes, online, isHost, bots, onBots, onVote, onStart, onClose }: Props) {
+export function GameSheet({ game, lang, t, groupSize, voted, votes, online, isHost, bots, onBots, rival, onRival, onVote, onStart, onClose }: Props) {
   // The sheet keeps showing the last game while it animates out.
   const last = useRef(game);
   if (game) last.current = game;
@@ -57,6 +60,12 @@ export function GameSheet({ game, lang, t, groupSize, voted, votes, online, isHo
             )}
             {playable && isHost && counts.length > 0 && (
               <div className="bots">
+                {shown.rival && (
+                  <div className="bot">
+                    <span id="rival-level">{t.rival}</span>
+                    <Segment labelledBy="rival-level" options={levels} value={rival} onChange={onRival} />
+                  </div>
+                )}
                 <div className="bots-head">
                   <span className="control-label">{t.bots(bots.length)}</span>
                   <button type="button" aria-label={t.fewerBots} disabled={at <= 0} onClick={() => resize(counts[at - 1])}>

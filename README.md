@@ -24,7 +24,7 @@ Open a room, share the link, play from your phones.
 - Phone-first, with no install and no sign-up
 - Indonesian by default, English available
 
-> **Status:** early. Shared rooms work and two games are playable: Oshikura (bump the other daruma dolls off a shrinking ring) and Mikoshi (carry a festival shrine to the gate together).
+> **Status:** early. Shared rooms work and two games are playable: Oshikura (bump the other daruma dolls off a shrinking ring) and Mikoshi (carry a festival shrine together against a rival shrine, with an oni on your heels).
 
 ## Run it
 

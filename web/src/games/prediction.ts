@@ -1,4 +1,4 @@
-import { type Input, type MatchRules, type MatchSnap, PHASES, type Phase, packInput, unpackInput } from "@frenzy/shared";
+import { INPUT_SIZE, type Input, type MatchRules, type MatchSnap, PHASES, type Phase, packInput, unpackInput } from "@frenzy/shared";
 
 /** How many unanswered inputs to keep; beyond this the connection has stalled. */
 const PENDING_MAX = 45;
@@ -29,7 +29,7 @@ export class Prediction<World, Event> {
     this.world = world;
     this.phase = PHASES[snap.phase];
     this.left = snap.left;
-    this.inputs = Array.from({ length: snap.inputs.length / 3 }, (_, i) => unpackInput(snap.inputs, i * 3));
+    this.inputs = Array.from({ length: snap.inputs.length / INPUT_SIZE }, (_, i) => unpackInput(snap.inputs, i * INPUT_SIZE));
     this.pending = this.pending.filter((p) => p.seq > snap.ack);
     if (this.phase !== "play") return;
     for (const { input } of this.pending) {

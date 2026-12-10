@@ -34,6 +34,7 @@ const id = {
   fewerBots: "Kurangi bot",
   moreBots: "Tambah bot",
   botLevel: { easy: "Santai", normal: "Biasa", hard: "Jago" },
+  rival: "Lawan",
   players: (a: number, b: number) => (a === b ? `${a} pemain` : `${a}–${b} pemain`),
   minutes: (m: number) => `~${m} menit`,
   status: { soon: "Segera hadir", ready: "Siap dimainkan" },
@@ -74,7 +75,6 @@ const id = {
     points: (n: number) => `${n} poin`,
     backIn: (s: number) => `Kembali ke lobi dalam ${s}…`,
     team: "Tim",
-    stars: (n: number) => `${n} dari 3 bintang`,
   },
   osh: {
     scene: "Arena Oshikura",
@@ -86,11 +86,18 @@ const id = {
   mik: {
     scene: "Jalan festival",
     call: "Wasshoi!",
-    hintTouch: "Geser bersama untuk mengangkat · ketuk Wasshoi! berbarengan",
-    hintKeys: "Panah atau WASD untuk mengangkat · Spasi untuk Wasshoi!",
+    hintTouch: "Geser bersama · Wasshoi! berbarengan · sampai gerbang sebelum lawan",
+    hintKeys: "Panah atau WASD · Spasi untuk Wasshoi! · E untuk jurus",
     tilt: "Miring",
     dropped: "Jatuh! Angkat lagi…",
     join: "Wasshoi! Ketuk sekarang!",
+    rumble: "Gempa! Tahan Wasshoi!",
+    incoming: "Roket datang! Menghindar!",
+    oniNear: "Oni mendekat!",
+    items: { rocket: "Roket", mochi: "Mochi", charm: "Jimat", salt: "Garam" },
+    won: "Menang!",
+    lost: "Kalah",
+    final: (won: number, lost: number) => `${won > lost ? "Menang" : "Kalah"} ${won}–${lost}`,
   },
 };
 
@@ -126,6 +133,7 @@ const en: Text = {
   fewerBots: "Fewer bots",
   moreBots: "More bots",
   botLevel: { easy: "Easy", normal: "Normal", hard: "Hard" },
+  rival: "Rival",
   players: (a, b) => (a === b ? `${a} players` : `${a}–${b} players`),
   minutes: (m) => `~${m} min`,
   status: { soon: "Coming soon", ready: "Ready to play" },
@@ -166,7 +174,6 @@ const en: Text = {
     points: (n) => `${n} ${n === 1 ? "point" : "points"}`,
     backIn: (s) => `Back to the lobby in ${s}…`,
     team: "Team",
-    stars: (n) => `${n} of 3 stars`,
   },
   osh: {
     scene: "The Oshikura ring",
@@ -178,11 +185,18 @@ const en: Text = {
   mik: {
     scene: "The festival street",
     call: "Wasshoi!",
-    hintTouch: "Drag together to carry · tap Wasshoi! at the same time",
-    hintKeys: "Arrows or WASD to carry · Space for Wasshoi!",
+    hintTouch: "Drag together · Wasshoi! at the same time · beat the rival to the gate",
+    hintKeys: "Arrows or WASD · Space for Wasshoi! · E for your power",
     tilt: "Tilt",
     dropped: "Dropped! Lifting again…",
     join: "Wasshoi! Tap now!",
+    rumble: "Earthquake! Hold Wasshoi!",
+    incoming: "Rocket incoming! Swerve!",
+    oniNear: "The oni is close!",
+    items: { rocket: "Rocket", mochi: "Mochi", charm: "Charm", salt: "Salt" },
+    won: "You win!",
+    lost: "You lose",
+    final: (won, lost) => `${won > lost ? "Won" : "Lost"} ${won}–${lost}`,
   },
 };
 

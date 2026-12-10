@@ -2,15 +2,24 @@ import { describe, expect, it } from "vitest";
 import { IDLE, type Input, ROUNDS } from "./match.ts";
 import {
   CALL_TICKS,
+  type Carry,
+  DEER_R,
+  ITEMS,
+  PATCH_R,
+  QUAKE_WARN_TICKS,
+  ROCK_R,
   SHRINE_R,
   botCarry,
   carryOver,
-  carryPoints,
+  carryProgress,
+  carryWon,
   courseFor,
   createCarry,
+  deerAt,
+  middleAt,
   mikoshiRules,
-  offeringsTaken,
   packCarry,
+  quakeAt,
   stepCarry,
   unpackCarry,
 } from "./mikoshi.ts";
@@ -18,162 +27,310 @@ import { BOT_LEVELS, type BotLevel } from "./room.ts";
 
 const forward: Input = { x: 0, y: -1, dash: false };
 const call: Input = { x: 0, y: -1, dash: true };
-const kinds = (world: ReturnType<typeof createCarry>, inputs: Input[]) => stepCarry(world, inputs).map((e) => e.kind);
+const use: Input = { x: 0, y: -1, dash: false, use: true };
+const item = (name: (typeof ITEMS)[number]) => ITEMS.indexOf(name);
 
-/** A whole match by a team of bots: the total, and whether every stage reached the gate. */
-function botMatch(seats: number, level: BotLevel) {
-  let [total, finished] = [0, true];
+/** A race against the gentlest rival, which never heaves, so only our own events show up. */
+const race = (seats = 2, stage = 0) => createCarry(seats, stage, "easy");
+/** What happened to one shrine this tick. */
+const kinds = (world: Carry, inputs: Input[], who = 0) => stepCarry(world, inputs).filter((e) => e.who === who).map((e) => e.kind);
+/** Puts the rival far away, where it cannot touch anything in a test. */
+const parkRival = (world: Carry) => Object.assign(world.shrines[1], { x: middleAt(courseFor(world.stage), -200), y: -200, seg: 18 });
+
+/** Stages our bot team wins against a rival, out of three. */
+function wins(team: BotLevel, rival: BotLevel, seats = 2) {
+  let won = 0;
   for (let stage = 0; stage < ROUNDS; stage++) {
-    const world = createCarry(seats, stage);
-    while (!carryOver(world)) stepCarry(world, world.calls.map((_, i) => botCarry(world, i, level)));
-    total += carryPoints(world);
-    finished &&= world.done;
+    const world = createCarry(seats, stage, rival);
+    while (!carryOver(world)) stepCarry(world, world.calls.map((_, i) => botCarry(world, i, team)));
+    if (carryWon(world)) won++;
   }
-  return { total, finished };
+  return won;
 }
 
 describe("the street", () => {
-  it("always runs forward, and leaves a gap beside every drum", () => {
+  it("always runs forward, and leaves a gap beside everything in it", () => {
     for (let stage = 0; stage < ROUNDS; stage++) {
       const course = courseFor(stage);
       course.points.forEach((point, i) => i && expect(point.y).toBeLessThan(course.points[i - 1].y));
-      expect(course.offerings.length).toBeLessThan(31);
-      for (const drum of course.drums) {
-        const gap = Math.hypot(drum.x - drum.pass.x, drum.y - drum.pass.y);
-        expect(gap).toBeGreaterThan(SHRINE_R + 0.9);
-      }
+      expect(course.boxes.length).toBeLessThan(31);
+      for (const rock of course.rocks) expect(Math.hypot(rock.x - rock.pass.x, rock.y - rock.pass.y)).toBeGreaterThan(SHRINE_R + ROCK_R);
+      for (const patch of [...course.mud, ...course.water]) expect(Math.hypot(patch.x - patch.pass.x, patch.y - patch.pass.y)).toBeGreaterThan(PATCH_R);
     }
   });
 
-  it("gets narrower and has more drums each stage", () => {
+  it("gets narrower, busier and shakier each stage", () => {
+    const busy = (stage: number) => {
+      const c = courseFor(stage);
+      return c.rocks.length + c.mud.length + c.water.length + c.deer.length;
+    };
     expect(courseFor(2).half).toBeLessThan(courseFor(0).half);
-    expect(courseFor(2).drums.length).toBeGreaterThan(courseFor(0).drums.length);
+    expect(busy(2)).toBeGreaterThan(busy(0));
+    expect(courseFor(2).quakes.length).toBeGreaterThan(courseFor(0).quakes.length);
   });
 
-  it("holds the shrine inside its walls", () => {
-    const world = createCarry(1, 0);
-    for (let t = 0; t < 200; t++) {
+  it("holds a shrine inside its walls", () => {
+    const world = race(1);
+    parkRival(world);
+    for (let t = 0; t < 120; t++) {
       stepCarry(world, [{ x: 1, y: 0, dash: false }]);
-      expect(world.x).toBeLessThanOrEqual(courseFor(0).half - SHRINE_R + 1e-9);
+      expect(world.shrines[0].x).toBeLessThanOrEqual(courseFor(0).half - SHRINE_R + 1e-9);
     }
   });
 });
 
 describe("carrying together", () => {
   it("stays level when everyone pushes the same way", () => {
-    const world = createCarry(3, 0);
-    for (let t = 0; t < 60; t++) stepCarry(world, [forward, forward, forward]);
-    expect(world.tilt).toBe(0);
-    expect(world.y).toBeLessThan(-5);
-  });
-
-  it("forgives carriers who only roughly agree", () => {
-    const world = createCarry(2, 0);
-    for (let t = 0; t < 60; t++) stepCarry(world, [{ x: 0.3, y: -1, dash: false }, { x: -0.3, y: -1, dash: false }]);
-    expect(world.tilt).toBeLessThan(0.05);
+    const world = race(3);
+    parkRival(world);
+    for (let t = 0; t < 45; t++) stepCarry(world, [forward, forward, forward]);
+    expect(world.shrines[0].tilt).toBe(0);
+    expect(world.shrines[0].y).toBeLessThan(-4);
   });
 
   it("tilts and drops when they pull apart", () => {
-    const world = createCarry(2, 0);
+    const world = race();
+    parkRival(world);
     const seen: string[] = [];
     for (let t = 0; t < 120; t++) seen.push(...kinds(world, [{ x: 1, y: 0, dash: false }, { x: -1, y: 0, dash: false }]));
     expect(seen).toContain("drop");
-    expect(world.drops).toBeGreaterThan(0);
   });
 
-  it("is slower with a carrier who is not pushing", () => {
-    const [both, one] = [createCarry(2, 0), createCarry(2, 0)];
-    for (let t = 0; t < 30; t++) {
-      stepCarry(both, [forward, forward]);
-      stepCarry(one, [forward, IDLE]);
-    }
-    expect(both.y).toBeLessThan(one.y);
-  });
+  it("heaves when everyone calls together, even a moment apart, but not when the answer is late", () => {
+    const together = race();
+    expect(kinds(together, [call, call])).toContain("heave");
 
-  it("does not count a player who has left as dead weight", () => {
-    const [alone, left] = [createCarry(1, 0), createCarry(2, 0)];
-    mikoshiRules.drop(left, 1);
-    for (let t = 0; t < 30; t++) {
-      stepCarry(alone, [forward]);
-      stepCarry(left, [forward, IDLE]);
-    }
-    expect(left.y).toBe(alone.y);
+    const staggered = race();
+    stepCarry(staggered, [call, forward]);
+    for (let t = 0; t < CALL_TICKS - 4; t++) stepCarry(staggered, [forward, forward]);
+    expect(kinds(staggered, [forward, call])).toContain("heave");
+
+    const late = race();
+    const seen = kinds(late, [call, forward]);
+    for (let t = 0; t < CALL_TICKS + 2; t++) seen.push(...kinds(late, [forward, forward]));
+    seen.push(...kinds(late, [forward, call]));
+    expect(seen).not.toContain("heave");
   });
 });
 
-describe("wasshoi", () => {
-  it("heaves when everyone calls together", () => {
-    const world = createCarry(2, 0);
-    expect(kinds(world, [call, call])).toContain("heave");
-    expect(world.vy).toBeLessThan(-5);
+describe("the street's trouble", () => {
+  /** How far a lone shrine gets in two-thirds of a second from a standing start at a spot. */
+  function travel(at: { x: number; y: number }, input: Input) {
+    const world = race(1, 1);
+    parkRival(world);
+    Object.assign(world.shrines[0], { x: at.x, y: at.y, seg: Math.floor(-at.y / 11) });
+    for (let t = 0; t < 20; t++) stepCarry(world, [input]);
+    return Math.hypot(world.shrines[0].x - at.x, world.shrines[0].y - at.y);
+  }
+  const course = courseFor(1);
+  const open = { x: middleAt(course, -16), y: -16 };
+
+  it("crawls through mud", () => {
+    expect(travel(course.mud[0], forward)).toBeLessThan(travel(open, forward) * 0.6);
   });
 
-  it("still counts when the second call comes a moment later", () => {
-    const world = createCarry(2, 0);
-    stepCarry(world, [call, forward]);
-    for (let t = 0; t < CALL_TICKS - 4; t++) stepCarry(world, [forward, forward]);
-    expect(kinds(world, [forward, call])).toContain("heave");
+  it("barely answers on water", () => {
+    expect(travel(course.water[0], forward)).toBeLessThan(travel(open, forward) * 0.7);
   });
 
-  it("does nothing when the others answer too late, or not at all", () => {
-    const world = createCarry(2, 0);
-    const seen = kinds(world, [call, forward]);
-    for (let t = 0; t < CALL_TICKS + 2; t++) seen.push(...kinds(world, [forward, forward]));
-    seen.push(...kinds(world, [forward, call]));
-    expect(seen).not.toContain("heave");
+  it("cannot pass through a rock", () => {
+    const world = race(1, 1);
+    parkRival(world);
+    const rock = course.rocks[0];
+    Object.assign(world.shrines[0], { x: rock.x, y: rock.y + 4, seg: Math.floor(-rock.y / 11) });
+    for (let t = 0; t < 60; t++) {
+      stepCarry(world, [forward]);
+      expect(Math.hypot(world.shrines[0].x - rock.x, world.shrines[0].y - rock.y)).toBeGreaterThanOrEqual(SHRINE_R + ROCK_R - 1e-9);
+    }
+    expect(world.shrines[0].tilt).toBeGreaterThan(0);
   });
 
-  it("needs a fresh press: holding the button down calls once", () => {
-    const world = createCarry(2, 0);
+  it("has deer that walk from wall to wall", () => {
+    const seen = new Set<number>();
+    for (let tick = 0; tick < 300; tick += 10) {
+      const deer = deerAt(course, 0, tick);
+      const across = Math.hypot(deer.x - course.deer[0].x, deer.y - course.deer[0].y);
+      expect(across).toBeLessThanOrEqual(course.half - DEER_R);
+      seen.add(Math.round(deer.x));
+    }
+    expect(seen.size).toBeGreaterThan(3);
+  });
+
+  it("warns before an earthquake, which tilts a shrine unless everyone holds on", () => {
+    const start = course.quakes[0];
+    expect([quakeAt(course, start - 1), quakeAt(course, start), quakeAt(course, start + QUAKE_WARN_TICKS)]).toEqual([0, 1, 2]);
+    const shaken = (input: Input) => {
+      const world = race(2, 1);
+      parkRival(world);
+      world.tick = start + QUAKE_WARN_TICKS;
+      for (let t = 0; t < 30; t++) stepCarry(world, [input, input]);
+      return world.shrines[0].tilt;
+    };
+    expect(shaken({ x: 0, y: 0, dash: false })).toBeGreaterThan(0.1);
+    expect(shaken({ x: 0, y: 0, dash: true })).toBe(0);
+  });
+
+  it("shakes both shrines when they ram", () => {
+    const world = race(1);
+    Object.assign(world.shrines[0], { x: -2, y: -20, vx: 8, seg: 1 });
+    Object.assign(world.shrines[1], { x: 2, y: -20, vx: -8, seg: 1 });
     const seen: string[] = [];
-    for (let t = 0; t < CALL_TICKS + 6; t++) seen.push(...kinds(world, [call, forward]));
-    seen.push(...kinds(world, [call, call]));
-    expect(seen).not.toContain("heave");
-  });
-
-  it("has to rest between heaves", () => {
-    const world = createCarry(2, 0);
-    stepCarry(world, [call, call]);
-    stepCarry(world, [forward, forward]);
-    expect(kinds(world, [call, call])).not.toContain("heave");
+    for (let t = 0; t < 10; t++) seen.push(...kinds(world, [IDLE]));
+    expect(seen).toContain("ram");
+    expect(world.shrines[0].tilt).toBeGreaterThan(0);
+    expect(world.shrines[1].tilt).toBeGreaterThan(0);
   });
 });
 
-describe("the score", () => {
-  it("is shared: every seat gets the team's points", () => {
-    const world = createCarry(3, 0);
-    while (!carryOver(world)) stepCarry(world, world.calls.map((_, i) => botCarry(world, i)));
-    const points = mikoshiRules.points(world);
-    expect(points).toEqual([points[0], points[0], points[0]]);
-    expect(points[0]).toBe(carryPoints(world));
-    expect(points[0]).toBeGreaterThan(offeringsTaken(world));
+describe("the oni", () => {
+  it("catches a shrine that stands still, which loses the stage", () => {
+    const world = race();
+    const seen: string[] = [];
+    while (!carryOver(world)) seen.push(...kinds(world, [IDLE, IDLE]));
+    expect(seen).toContain("caught");
+    expect(world.shrines[0].out).toBe(true);
+    expect(carryWon(world)).toBe(false);
+    expect(mikoshiRules.points(world)).toEqual([0, 0]);
   });
 
-  it("ends a stage at the time limit when the gate is not reached", () => {
-    const world = createCarry(2, 0);
-    while (!carryOver(world)) stepCarry(world, [IDLE, IDLE]);
-    expect(world.done).toBe(false);
-    expect(carryPoints(world)).toBe(0);
+  it("hands us the stage when it catches the rival", () => {
+    const world = race();
+    world.shrines[1].stun = 9999;
+    while (!carryOver(world)) stepCarry(world, world.calls.map((_, i) => botCarry(world, i)));
+    expect(world.shrines[1].out).toBe(true);
+    expect(carryWon(world)).toBe(true);
+    expect(mikoshiRules.points(world)).toEqual([1, 1]);
+  });
+
+  it("only ever gains on the street", () => {
+    const world = race();
+    parkRival(world);
+    let last = carryProgress(world).oni;
+    for (let t = 0; t < 200 && !carryOver(world); t++) {
+      stepCarry(world, [forward, forward]);
+      expect(carryProgress(world).oni).toBeGreaterThanOrEqual(last);
+      last = carryProgress(world).oni;
+    }
+  });
+});
+
+describe("powers", () => {
+  /** Our shrine a little way down a straight stretch, holding a power, with the rival dead ahead. */
+  function armed(power: (typeof ITEMS)[number]) {
+    const world = race(1);
+    const course = courseFor(0);
+    Object.assign(world.shrines[0], { x: middleAt(course, -3), y: -3, item: item(power) });
+    Object.assign(world.shrines[1], { x: middleAt(course, -9), y: -9, stun: 9999 });
+    return world;
+  }
+
+  it("come from gift boxes, one at a time", () => {
+    const world = race(1);
+    parkRival(world);
+    const [first, second] = courseFor(0).boxes;
+    Object.assign(world.shrines[0], { x: first.x, y: first.y, seg: Math.floor(-first.y / 11) });
+    expect(kinds(world, [IDLE])).toContain("box");
+    const held = world.shrines[0].item;
+    expect(held).toBeGreaterThan(0);
+    Object.assign(world.shrines[0], { x: second.x, y: second.y, seg: Math.floor(-second.y / 11), vx: 0, vy: 0 });
+    expect(kinds(world, [IDLE])).not.toContain("box");
+    expect(world.shrines[0].item).toBe(held);
+  });
+
+  it("favour the shrine that is behind with ways to catch up", () => {
+    const given = (rivalY: number) =>
+      courseFor(0).boxes.map((box) => {
+        const world = race(1);
+        Object.assign(world.shrines[1], { x: middleAt(courseFor(0), rivalY), y: rivalY, stun: 9999 });
+        Object.assign(world.shrines[0], { x: box.x, y: box.y, seg: Math.floor(-box.y / 11) });
+        stepCarry(world, [IDLE]);
+        return ITEMS[world.shrines[0].item];
+      });
+    expect(given(-320)).not.toContain("mochi");
+    expect(given(5)).not.toContain("salt");
+  });
+
+  it("rocket: hits a shrine in its line, tilting and slowing it", () => {
+    const world = armed("rocket");
+    const seen = stepCarry(world, [use]).map((e) => e.kind);
+    for (let t = 0; t < 20; t++) seen.push(...stepCarry(world, [IDLE]).map((e) => e.kind));
+    expect(seen).toEqual(expect.arrayContaining(["rocket", "boom"]));
+    expect(world.shrines[1].tilt).toBeGreaterThan(0.5);
+    expect(world.shrines[0].item).toBe(0);
+  });
+
+  it("rocket: misses a shrine that swerves out of its line", () => {
+    const world = armed("rocket");
+    stepCarry(world, [use]);
+    world.shrines[1].x += 3;
+    const seen: string[] = [];
+    for (let t = 0; t < 30; t++) seen.push(...stepCarry(world, [IDLE]).map((e) => e.kind));
+    expect(seen).not.toContain("boom");
+  });
+
+  it("charm: blocks the next rocket", () => {
+    const world = armed("rocket");
+    world.shrines[1].shield = 300;
+    const seen = stepCarry(world, [use]).map((e) => e.kind);
+    for (let t = 0; t < 20; t++) seen.push(...stepCarry(world, [IDLE]).map((e) => e.kind));
+    expect(seen).toContain("block");
+    expect(seen).not.toContain("boom");
+    expect(world.shrines[1].shield).toBe(0);
+
+    const ours = armed("charm");
+    stepCarry(ours, [use]);
+    expect(ours.shrines[0].shield).toBeGreaterThan(0);
+  });
+
+  it("mochi: leaves a patch behind that slows the other shrine, not its owner", () => {
+    const world = armed("mochi");
+    stepCarry(world, [use]);
+    const patch = world.mochi.find((m) => m.ttl > 0)!;
+    expect(patch.owner).toBe(0);
+    expect(patch.y).toBeGreaterThan(world.shrines[0].y);
+
+    const speedOn = (who: number) => {
+      const copy = unpackCarry(packCarry(world));
+      const other = copy.shrines[1 - who];
+      Object.assign(copy.shrines[who], { x: patch.x, y: patch.y, vx: 0, vy: -8, stun: 0 });
+      Object.assign(other, { x: middleAt(courseFor(0), -200), y: -200, seg: 18, stun: 9999 });
+      stepCarry(copy, [IDLE]);
+      return -copy.shrines[who].vy;
+    };
+    expect(speedOn(1)).toBeLessThan(speedOn(0));
+  });
+
+  it("salt: throws the oni back", () => {
+    const world = armed("salt");
+    const before = carryProgress(world).oni;
+    world.oni = -40;
+    stepCarry(world, [use]);
+    expect(world.oni).toBeGreaterThan(-25);
+    expect(before).toBe(0);
   });
 });
 
 describe("bots", () => {
-  it.each([2, 5])("reach every gate at every level, as a team of %i", (seats) => {
-    for (const level of BOT_LEVELS) expect(botMatch(seats, level).finished, level).toBe(true);
+  it.each(BOT_LEVELS)("finish every stage as a team at level %s, one way or the other", (level) => {
+    for (let stage = 0; stage < ROUNDS; stage++) {
+      const world = createCarry(3, stage, "normal");
+      while (!carryOver(world)) stepCarry(world, world.calls.map((_, i) => botCarry(world, i, level)));
+      expect(world.shrines.some((shrine) => shrine.done || shrine.out)).toBe(true);
+    }
   });
 
-  it("score more as their level rises", () => {
-    const [easy, normal, hard] = BOT_LEVELS.map((level) => botMatch(2, level).total);
-    expect(normal).toBeGreaterThan(easy);
-    expect(hard).toBeGreaterThan(normal);
+  it("win less against a stronger rival, and more as their own level rises", () => {
+    expect(wins("normal", "easy")).toBeGreaterThanOrEqual(wins("normal", "hard"));
+    expect(wins("easy", "hard")).toBeLessThan(wins("hard", "hard"));
+    expect(wins("easy", "normal")).toBeLessThan(wins("normal", "normal"));
   });
 });
 
 describe("the wire format", () => {
   it("carries the world exactly", () => {
-    const world = createCarry(4, 1);
+    const world = createCarry(4, 2, "hard");
     mikoshiRules.drop(world, 2);
-    for (let t = 0; t < 200; t++) stepCarry(world, world.calls.map((_, i) => botCarry(world, i, "hard")));
+    for (let t = 0; t < 400 && !carryOver(world); t++) stepCarry(world, world.calls.map((_, i) => botCarry(world, i, "hard")));
     expect(unpackCarry(packCarry(world))).toEqual(world);
   });
 });

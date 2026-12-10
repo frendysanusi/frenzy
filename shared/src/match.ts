@@ -12,23 +12,29 @@ export const PODIUM_TICKS = 10 * TICK_RATE;
 export type Phase = "countdown" | "play" | "roundEnd" | "podium";
 export const PHASES: Phase[] = ["countdown", "play", "roundEnd", "podium"];
 
-/** Steering in [-1, 1] on each axis, and whether the action button is down. */
+/** Steering in [-1, 1] on each axis, and which of the two buttons are down. */
 export interface Input {
   x: number;
   y: number;
+  /** The main action: dash, or "wasshoi". */
   dash: boolean;
+  /** The second button, in games that have one: use the power held. */
+  use?: boolean;
 }
 
 export const IDLE: Input = { x: 0, y: 0, dash: false };
 
-/** Inputs travel as [x, y, dash] with the axes in hundredths, so both sides step with identical values. */
-export const packInput = (input: Input) => [Math.round(input.x * 100), Math.round(input.y * 100), input.dash ? 1 : 0];
+/** How many numbers one packed input takes. */
+export const INPUT_SIZE = 4;
+
+/** Inputs travel as [x, y, dash, use] with the axes in hundredths, so both sides step with identical values. */
+export const packInput = (input: Input) => [Math.round(input.x * 100), Math.round(input.y * 100), input.dash ? 1 : 0, input.use ? 1 : 0];
 
 /** Reads an input from a phone, trusting nothing about it. */
 export function unpackInput(packed: unknown, at = 0): Input {
   const list = Array.isArray(packed) ? packed : [];
   const axis = (value: unknown) => (Number.isFinite(value) ? Math.max(-100, Math.min(100, value as number)) / 100 : 0);
-  return { x: axis(list[at]), y: axis(list[at + 1]), dash: list[at + 2] === 1 };
+  return { x: axis(list[at]), y: axis(list[at + 1]), dash: list[at + 2] === 1, use: list[at + 3] === 1 };
 }
 
 /** A repeatable value in [-1, 1], so rules and bots can vary without the server needing randomness. */
@@ -44,7 +50,8 @@ export function waver(a: number, b: number) {
 export interface MatchRules<World, Event> {
   /** The longest a round may last, in ticks. */
   roundTicks: number;
-  create(seats: number, round: number): World;
+  /** `rival` is the level of the game's own opponent, in games that have one. */
+  create(seats: number, round: number, rival: BotLevel): World;
   /** Advances the world one tick, in place, and reports what is worth showing or hearing. */
   step(world: World, inputs: Input[]): Event[];
   /** Ticks played in this round. */

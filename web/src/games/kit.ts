@@ -24,14 +24,18 @@ export interface Hud {
   ready: boolean;
   /** A short line for the middle of the screen, such as "You fell!". */
   note?: string;
-  /** A level from 0 to 1 for the meter in the top bar, in games that have one. */
+  /** A level from 0 to 1 for the meter, in games that have one. */
   meter?: number;
-  /** A running count for the top bar, such as "12/29". */
-  tally?: string;
+  /** The name of the power this phone's side is holding; shows the second button. */
+  item?: string;
+  /** How far along a race everyone is, from 0 to 1, in games that are one. */
+  race?: { us: number; rival: number; chaser: number };
 }
 
 /** Everything the game screen needs to run one game. */
 export interface GameKit<World, Event> {
+  /** The game's id in the catalogue; the screen is styled by it. */
+  id: string;
   rules: MatchRules<World, Event>;
   /** Everyone shares one score. */
   coop: boolean;
@@ -45,6 +49,6 @@ export interface GameKit<World, Event> {
   watch?(): (world: World, me: number, sound: boolean) => void;
   hud(world: World, me: number, t: Text): Hud;
   text(t: Text): { scene: string; action: string; hintTouch: string; hintKeys: string; meter?: string };
-  /** One to three stars for a co-op total. */
-  stars?(total: number): number;
+  /** In a co-op game, how a result reads: after a round, from the points it gave; at the end, from the total. */
+  verdict?(points: number, final: boolean, t: Text): string;
 }
