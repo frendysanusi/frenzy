@@ -38,14 +38,26 @@ const DEER_PERIOD = 5 * TICK_RATE;
 export const ITEMS = ["none", "rocket", "mochi", "charm", "salt"] as const;
 export type Item = (typeof ITEMS)[number];
 
+/** How long a fork lasts, in segments, and how far its island reaches from the middle of the street. */
+const FORK_SEGMENTS = 3;
+const ISLAND = 1.5;
+const ROLLER_SPEED = 9 * DT;
+export const ROLLER_R = 1;
+
 /**
- * Per stage: how far the street may swing per segment, its half-width, how thick the hazards are,
- * a gift box every this many segments, the oni's starting speed, and when the ground shakes (seconds).
+ * The three stages, each its own place and harder than the one before. `bend`: how far the street
+ * may swing per segment. `half`: its half-width. `hazards`: how thick they are. `mix`: the share
+ * that are rocks, mud and water; the rest are deer. `forks`: the segments where the street splits.
+ * `box`: a gift box every this many segments. `rollers`: boulders rolling down against the race.
+ * `oni`: its starting speed. `quakes`: when the ground shakes, in seconds.
  */
 const STAGES = [
-  { bend: 3, half: 4.6, hazards: 0.4, box: 5, oni: 4.6, quakes: [22] },
-  { bend: 5, half: 4.2, hazards: 0.55, box: 4, oni: 5.2, quakes: [14, 36] },
-  { bend: 6.5, half: 3.9, hazards: 0.7, box: 3, oni: 5.8, quakes: [10, 28, 46] },
+  // The festival street: wide and gentle, to learn on.
+  { bend: 3, half: 5, hazards: 0.3, mix: [0.6, 1, 1], forks: [13], box: 5, rollers: 0, oni: 4.4, quakes: [] as number[] },
+  // The deer forest after rain: deer everywhere, puddles, tighter bends.
+  { bend: 5, half: 4.6, hazards: 0.6, mix: [0.1, 0.3, 0.55], forks: [8, 20], box: 4, rollers: 0, oni: 5, quakes: [26] },
+  // The mountain pass: narrow, sharp, rocks rolling down, and the ground will not keep still.
+  { bend: 6.5, half: 4.2, hazards: 0.75, mix: [0.6, 0.9, 0.9], forks: [5, 14, 23], box: 3, rollers: 3, oni: 5.4, quakes: [10, 26, 42] },
 ];
 
 interface Point {
@@ -56,10 +68,27 @@ interface Point {
 /** Something in the way. `pass` is the middle of the gap left beside it. */
 type Blocker = Point & { pass: Point };
 
+/** A stretch where the street widens and splits around an island. One side has a gift box, the other a fast strip. */
+export interface Fork {
+  /** Where the island starts and ends, in segments down the street. */
+  from: number;
+  to: number;
+  /** How far the middle of each branch is from the middle of the street. */
+  lane: number;
+  /** Which side the gift box is on: -1 or 1. */
+  box: number;
+}
+
 export interface Course {
   /** The middle of the street, from the start to the gate. It always runs toward -y, one segment per `SEGMENT`. */
   points: Point[];
-  half: number;
+  /** The street's half-width at each point; it is wider through a fork. */
+  halves: number[];
+  forks: Fork[];
+  /** Fast strips: the shrine speeds up while it is on one. */
+  boosts: Point[];
+  /** Boulders rolling back up the street. Each keeps to one line, `off` from the middle, starting `phase` ticks in. */
+  rollers: { off: number; phase: number }[];
   rocks: Blocker[];
   mud: Blocker[];
   water: Blocker[];
@@ -77,32 +106,68 @@ export function courseFor(stage: number): Course {
   const known = courses.get(stage);
   if (known) return known;
   const set = STAGES[Math.min(stage, STAGES.length - 1)];
-  const { half } = set;
   const points: Point[] = [
     { x: 0, y: 0 },
     { x: 0, y: -SEGMENT },
   ];
   for (let i = 2; i <= SEGMENTS; i++) points.push({ x: points[i - 1].x + waver(i, 100 + stage) * set.bend, y: -i * SEGMENT });
 
-  const course: Course = { points, half, rocks: [], mud: [], water: [], deer: [], boxes: [], quakes: set.quakes.map((s) => s * TICK_RATE) };
-  for (let i = 2; i < SEGMENTS - 1; i++) {
+  // The street is `half` wide, and opens out for one segment either side of the middle of each fork.
+  const halves = points.map((_, i) => (set.forks.some((start) => i === start + 1 || i === start + 2) ? set.half + 3.2 : set.half));
+  const course: Course = {
+    points,
+    halves,
+    forks: [],
+    boosts: [],
+    rollers: Array.from({ length: set.rollers }, (_, k) => ({ off: (k % 2 ? 1 : -1) * (1 + (k >> 1)), phase: k * 2.6 * TICK_RATE })),
+    rocks: [],
+    mud: [],
+    water: [],
+    deer: [],
+    boxes: [],
+    quakes: set.quakes.map((s) => s * TICK_RATE),
+  };
+  /** The spot `along` segments down the street and `across` to the right of its middle. */
+  const at = (along: number, across: number) => {
+    const i = Math.min(Math.floor(along), SEGMENTS - 1);
     const [a, b] = [points[i], points[i + 1]];
     const length = Math.sqrt((b.x - a.x) ** 2 + (b.y - a.y) ** 2);
-    // Across the street, to the right of the way forward.
-    const [nx, ny] = [-(b.y - a.y) / length, (b.x - a.x) / length];
-    const at = (along: number, across: number) => ({ x: a.x + (b.x - a.x) * along + nx * across, y: a.y + (b.y - a.y) * along + ny * across });
+    const part = along - i;
+    return { x: a.x + (b.x - a.x) * part - ((b.y - a.y) / length) * across, y: a.y + (b.y - a.y) * part + ((b.x - a.x) / length) * across };
+  };
+
+  for (const start of set.forks) {
+    const lane = (ISLAND + set.half + 3.2) / 2;
+    const box = waver(start, 700 + stage) > 0 ? 1 : -1;
+    course.forks.push({ from: start + 0.8, to: start + 2.2, lane, box });
+    course.boxes.push(at(start + 1.5, box * lane));
+    for (const along of [1.05, 1.5, 1.95]) course.boosts.push(at(start + along, -box * lane));
+    // Past the first stage each branch has its price: mud after the box, a rock at the end of the fast strip.
+    if (stage > 0) course.mud.push({ ...at(start + 2.05, box * lane), pass: at(start + 2.05, -box * lane) });
+    if (stage > 1) course.rocks.push({ ...at(start + 2.3, -box * (ISLAND + 1.2)), pass: at(start + 2.3, -box * (lane + 1.4)) });
+  }
+
+  for (let i = 2; i < SEGMENTS - 1; i++) {
+    if (set.forks.some((start) => i >= start && i < start + FORK_SEGMENTS)) continue;
+    const half = set.half;
     const side = waver(i, 200 + stage) > 0 ? 1 : -1;
-    const pass = at(0.5, -side * 1.5);
+    const pass = at(i + 0.5, -side * 1.5);
 
     // One hazard at most per segment, hugging one wall so there is always a way past.
     const roll = (waver(i, 400 + stage) + 1) / 2 / set.hazards;
-    if (roll < 0.34) course.rocks.push({ ...at(0.5, side * (half - 1.6)), pass });
-    else if (roll < 0.6) course.mud.push({ ...at(0.5, side * (half - PATCH_R)), pass });
-    else if (roll < 0.8) course.water.push({ ...at(0.5, side * (half - PATCH_R)), pass });
-    else if (roll < 1) course.deer.push({ ...at(0.5, 0), nx, ny, phase: Math.round((waver(i, 600 + stage) + 1) * DEER_PERIOD) });
+    if (roll < set.mix[0]) course.rocks.push({ ...at(i + 0.5, side * (half - 1.6)), pass });
+    else if (roll < set.mix[1]) course.mud.push({ ...at(i + 0.5, side * (half - PATCH_R)), pass });
+    else if (roll < set.mix[2]) course.water.push({ ...at(i + 0.5, side * (half - PATCH_R)), pass });
+    else if (roll < 1) {
+      const [a, b] = [points[i], points[i + 1]];
+      const length = Math.sqrt((b.x - a.x) ** 2 + (b.y - a.y) ** 2);
+      course.deer.push({ ...at(i + 0.5, 0), nx: -(b.y - a.y) / length, ny: (b.x - a.x) / length, phase: Math.round((waver(i, 600 + stage) + 1) * DEER_PERIOD) });
+    }
 
-    if (i % set.box === 1) course.boxes.push(at(0.12, -side * 1.3));
+    if (i % set.box === 1) course.boxes.push(at(i + 0.12, -side * 1.3));
   }
+  // Everything is listed in the order the race meets it.
+  for (const list of [course.rocks, course.mud, course.boxes]) list.sort((a, b) => b.y - a.y);
   courses.set(stage, course);
   return course;
 }
@@ -114,12 +179,34 @@ export function middleAt(course: Course, y: number) {
   return course.points[i].x + (course.points[i + 1].x - course.points[i].x) * (along - i);
 }
 
+/** The street's half-width this far down it, in segments. */
+export function halfAt(course: Course, along: number) {
+  const i = Math.max(0, Math.min(Math.floor(along), SEGMENTS - 1));
+  return course.halves[i] + (course.halves[i + 1] - course.halves[i]) * (along - i);
+}
+
 /** Where a deer is at a tick: it walks from wall to wall and back. */
 export function deerAt(course: Course, k: number, tick: number): Point {
   const deer = course.deer[k];
   const lap = ((tick + deer.phase) % DEER_PERIOD) / DEER_PERIOD;
-  const across = (lap < 0.5 ? 4 * lap - 1 : 3 - 4 * lap) * (course.half - DEER_R - 0.2);
+  const across = (lap < 0.5 ? 4 * lap - 1 : 3 - 4 * lap) * (course.halves[0] - DEER_R - 0.2);
   return { x: deer.x + deer.nx * across, y: deer.y + deer.ny * across };
+}
+
+/** Where a boulder is at a tick: rolling back up the street on its line, then starting again from the gate. */
+export function rollerAt(course: Course, k: number, tick: number): Point {
+  const length = SEGMENTS * SEGMENT;
+  const y = -length + ((tick + course.rollers[k].phase) * ROLLER_SPEED) % length;
+  return { x: middleAt(course, y) + course.rollers[k].off, y };
+}
+
+/** How far the island reaches from the middle of the street, this far down it: 0 outside a fork, tapering at both ends. */
+export function islandAt(course: Course, along: number) {
+  for (const fork of course.forks) {
+    if (along <= fork.from || along >= fork.to) continue;
+    return ISLAND * Math.min(1, (along - fork.from) / 0.5, (fork.to - along) / 0.5);
+  }
+  return 0;
 }
 
 /** 0: the ground is still. 1: an earthquake is about to start. 2: it is shaking. */
@@ -244,7 +331,7 @@ interface Skill {
 const RIVALS: Record<BotLevel, Skill> = {
   easy: { drive: 0.7, sway: 0.45, greed: 0.3, heave: 0, patience: 120 },
   normal: { drive: 0.84, sway: 0.25, greed: 0.6, heave: 270, patience: 50 },
-  hard: { drive: 0.96, sway: 0.1, greed: 0.85, heave: 165, patience: 12 },
+  hard: { drive: 1, sway: 0.08, greed: 0.85, heave: 150, patience: 12 },
 };
 
 /** The way a shrine should push to follow the street, dodge what is in it and pick up boxes. */
@@ -263,9 +350,28 @@ function steer(world: Carry, who: number, skill: Skill): Point {
     if (k >= 0) [tx, ty] = [tx + (course.boxes[k].x - tx) * skill.greed, ty + (course.boxes[k].y - ty) * skill.greed];
   }
 
+  // A fork: commit to one branch. Empty-handed, the box; otherwise the fast strip. A weak driver just picks.
+  const along = -self.y / SEGMENT;
+  const fork = course.forks.find((f) => along > f.from - 1.6 && along < f.to - 0.2);
+  if (fork) {
+    const across = self.x - middleAt(course, self.y);
+    // Already well to one side (a team's bots follow where their people are heading): stay there.
+    const side = Math.abs(across) > ISLAND ? Math.sign(across) : skill.greed < 0.4 ? (waver(Math.floor(fork.from), who + 40) > 0 ? 1 : -1) : self.item ? -fork.box : fork.box;
+    const reach = Math.min(along + 0.8, fork.to + 0.4);
+    [tx, ty] = [middleAt(course, -reach * SEGMENT) + side * fork.lane, -reach * SEGMENT];
+  }
+
   // Something solid, sticky or slippery coming up: head for the gap beside it until the shrine is past.
-  const blocker = [...course.rocks, ...course.mud, ...course.water].find((b) => coming(b, 9));
-  if (blocker) [tx, ty] = [blocker.pass.x, Math.min(blocker.pass.y, self.y - 2)];
+  const blocker = [...course.rocks, ...course.mud, ...course.water].find((b) => coming(b, 9) && (!fork || Math.abs(b.x - self.x) < 3));
+  if (blocker && !(fork && blocker.pass.x !== tx && Math.sign(blocker.pass.x - middleAt(course, blocker.y)) !== Math.sign(tx - middleAt(course, ty)))) {
+    [tx, ty] = [blocker.pass.x, Math.min(blocker.pass.y, self.y - 2)];
+  }
+  // A boulder rolling at us on our line: step off it.
+  course.rollers.forEach((roller, k) => {
+    const at = rollerAt(course, k, world.tick);
+    if (at.y > self.y || at.y < self.y - 16 || Math.abs(at.x - self.x) > SHRINE_R + ROLLER_R + 0.6) return;
+    tx += (roller.off > self.x - middleAt(course, self.y) ? -1 : 1) * 3;
+  });
   const trap = world.mochi.find((m) => m.ttl > 0 && m.owner !== who && coming(m, 8));
   if (trap) tx = middleAt(course, trap.y) + (trap.x > middleAt(course, trap.y) ? -1.9 : 1.9);
   // A deer in the way: go for the side it is not on.
@@ -273,7 +379,7 @@ function steer(world: Carry, who: number, skill: Skill): Point {
   if (k >= 0) {
     const deer = deerAt(course, k, world.tick);
     const middle = middleAt(course, deer.y);
-    [tx, ty] = [middle + (deer.x > middle ? -1 : 1) * (course.half - SHRINE_R - 0.4), Math.min(deer.y, self.y - 2)];
+    [tx, ty] = [middle + (deer.x > middle ? -1 : 1) * (course.halves[0] - SHRINE_R - 0.4), Math.min(deer.y, self.y - 2)];
   }
 
   const [dx, dy] = [tx - self.x, ty - self.y];
@@ -372,9 +478,13 @@ export function stepCarry(world: Carry, inputs: Input[]): CarryEvent[] {
     const wet = course.water.some(inside);
     const stuck = course.mud.some(inside) || world.mochi.some((m) => m.ttl > 0 && m.owner !== who && inside(m));
     const push = pushes[who];
+    // A fast strip, or the other shrine's wake just ahead, gives extra push.
+    const other = world.shrines[1 - who];
+    const towed = shrine.y - other.y > 2.4 && shrine.y - other.y < 9 && Math.abs(other.x - shrine.x) < 2.4;
+    const lift = (course.boosts.some(inside) ? 1.7 : 1) * (towed ? 1.25 : 1);
     // On water the shrine barely answers and keeps sliding; in mud or mochi it crawls.
-    shrine.vx += push.x * ACCEL * (wet ? 0.25 : 1);
-    shrine.vy += push.y * ACCEL * (wet ? 0.25 : 1);
+    shrine.vx += push.x * ACCEL * (wet ? 0.25 : lift);
+    shrine.vy += push.y * ACCEL * (wet ? 0.25 : lift);
 
     if (who === US) {
       // Pulling apart tilts the shrine. Squared, so carriers who roughly agree are not punished.
@@ -412,23 +522,30 @@ export function stepCarry(world: Carry, inputs: Input[]): CarryEvent[] {
     };
 
     // The walls: keep the shrine within the street around the nearest stretch of its middle line.
-    let [nearest, cx, cy] = [Infinity, 0, 0];
+    let [nearest, cx, cy, down, ax, ay] = [Infinity, 0, 0, 0, 1, 0];
     for (let i = Math.max(shrine.seg - 1, 0); i <= Math.min(shrine.seg + 1, SEGMENTS - 1); i++) {
       const [a, b] = [course.points[i], course.points[i + 1]];
       const [ex, ey] = [b.x - a.x, b.y - a.y];
       const along = Math.max(0, Math.min(1, ((shrine.x - a.x) * ex + (shrine.y - a.y) * ey) / (ex * ex + ey * ey)));
       const [px, py] = [a.x + ex * along, a.y + ey * along];
       const d = (shrine.x - px) ** 2 + (shrine.y - py) ** 2;
-      if (d < nearest) [nearest, cx, cy, shrine.seg] = [d, px, py, i];
+      const length = Math.sqrt(ex * ex + ey * ey);
+      if (d < nearest) [nearest, cx, cy, shrine.seg, down, ax, ay] = [d, px, py, i, i + along, -ey / length, ex / length];
     }
     const fromMiddle = Math.sqrt(nearest);
-    const room = course.half - SHRINE_R;
+    // Which way is "out" from the middle line: toward the shrine, or to the right if it is dead centre.
+    const [nx, ny] = fromMiddle > 0.01 ? [(shrine.x - cx) / fromMiddle, (shrine.y - cy) / fromMiddle] : [ax, ay];
+    const room = halfAt(course, down) - SHRINE_R;
+    const island = islandAt(course, down);
     if (fromMiddle > room) {
-      const [nx, ny] = [(shrine.x - cx) / fromMiddle, (shrine.y - cy) / fromMiddle];
       [shrine.x, shrine.y] = [cx + nx * room, cy + ny * room];
       knock(nx, ny);
       // Scraping along a wall is slow, so the street has to be steered, not leaned on.
       [shrine.vx, shrine.vy] = [shrine.vx * 0.9, shrine.vy * 0.9];
+    } else if (island && fromMiddle < island + SHRINE_R) {
+      // The island in a fork: its pointed ends turn the shrine to one side or the other.
+      [shrine.x, shrine.y] = [cx + nx * (island + SHRINE_R), cy + ny * (island + SHRINE_R)];
+      knock(-nx, -ny);
     }
 
     const solid = (p: Point, radius: number) => {
@@ -441,6 +558,17 @@ export function stepCarry(world: Carry, inputs: Input[]): CarryEvent[] {
     };
     for (const rock of course.rocks) solid(rock, ROCK_R);
     course.deer.forEach((_, k) => solid(deerAt(course, k, world.tick), DEER_R));
+    course.rollers.forEach((_, k) => {
+      const roller = rollerAt(course, k, world.tick);
+      const [dx, dy] = [shrine.x - roller.x, shrine.y - roller.y];
+      const distance = Math.sqrt(dx * dx + dy * dy);
+      if (distance >= SHRINE_R + ROLLER_R || distance === 0) return;
+      [shrine.x, shrine.y] = [roller.x + (dx / distance) * (SHRINE_R + ROLLER_R), roller.y + (dy / distance) * (SHRINE_R + ROLLER_R)];
+      // A boulder coming the other way throws the shrine back and aside. Once thrown, it is not hit again.
+      if (shrine.vy > 6) return;
+      [shrine.vx, shrine.vy, shrine.tilt] = [(dx / distance) * 6, 7, shrine.tilt + 0.3];
+      say("knock", who, 9);
+    });
 
     course.boxes.forEach((box, k) => {
       if (shrine.item || world.boxes & (1 << k) || (box.x - shrine.x) ** 2 + (box.y - shrine.y) ** 2 > TAKE_R * TAKE_R) return;

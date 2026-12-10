@@ -49,6 +49,8 @@ export interface GameKit<World, Event> {
   watch?(): (world: World, me: number, sound: boolean) => void;
   hud(world: World, me: number, t: Text): Hud;
   text(t: Text): { scene: string; action: string; hintTouch: string; hintKeys: string; meter?: string };
+  /** The name of the place a round is played in, in games where each round is somewhere else. */
+  place?(round: number, t: Text): string;
   /** In a co-op game, how a result reads: after a round, from the points it gave; at the end, from the total. */
   verdict?(points: number, final: boolean, t: Text): string;
 }

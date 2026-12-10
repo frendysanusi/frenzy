@@ -54,6 +54,7 @@ const kit: GameKit<Carry, CarryEvent> = {
     };
   },
   text: (t) => ({ scene: t.mik.scene, action: t.mik.call, hintTouch: t.mik.hintTouch, hintKeys: t.mik.hintKeys, meter: t.mik.tilt }),
+  place: (round, t) => t.mik.places[round] ?? "",
   verdict: (points, final, t) => (final ? t.mik.final(points, ROUNDS - points) : points ? t.mik.won : t.mik.lost),
 };
 

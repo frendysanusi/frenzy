@@ -8,6 +8,7 @@ import {
   PATCH_R,
   QUAKE_WARN_TICKS,
   ROCK_R,
+  ROLLER_R,
   SHRINE_R,
   botCarry,
   carryOver,
@@ -16,10 +17,13 @@ import {
   courseFor,
   createCarry,
   deerAt,
+  halfAt,
+  islandAt,
   middleAt,
   mikoshiRules,
   packCarry,
   quakeAt,
+  rollerAt,
   stepCarry,
   unpackCarry,
 } from "./mikoshi.ts";
@@ -59,14 +63,20 @@ describe("the street", () => {
     }
   });
 
-  it("gets narrower, busier and shakier each stage", () => {
-    const busy = (stage: number) => {
-      const c = courseFor(stage);
-      return c.rocks.length + c.mud.length + c.water.length + c.deer.length;
-    };
-    expect(courseFor(2).half).toBeLessThan(courseFor(0).half);
-    expect(busy(2)).toBeGreaterThan(busy(0));
-    expect(courseFor(2).quakes.length).toBeGreaterThan(courseFor(0).quakes.length);
+  it("is a different place each stage, and harder than the one before", () => {
+    const [street, forest, pass] = [courseFor(0), courseFor(1), courseFor(2)];
+    // The festival street: nothing that moves, nothing that shakes.
+    expect([street.deer.length, street.rollers.length, street.quakes.length, street.water.length]).toEqual([0, 0, 0, 0]);
+    // The forest: deer and puddles, and no boulders.
+    expect(forest.deer.length).toBeGreaterThan(2);
+    expect(forest.water.length).toBeGreaterThan(forest.rocks.length);
+    expect(forest.rollers.length).toBe(0);
+    // The mountain pass: boulders, the most quakes, the narrowest street, the most forks.
+    expect(pass.rollers.length).toBeGreaterThan(0);
+    expect(pass.quakes.length).toBeGreaterThan(forest.quakes.length);
+    expect(pass.halves[0]).toBeLessThan(forest.halves[0]);
+    expect(forest.halves[0]).toBeLessThan(street.halves[0]);
+    expect([street.forks.length, forest.forks.length, pass.forks.length]).toEqual([1, 2, 3]);
   });
 
   it("holds a shrine inside its walls", () => {
@@ -74,7 +84,7 @@ describe("the street", () => {
     parkRival(world);
     for (let t = 0; t < 120; t++) {
       stepCarry(world, [{ x: 1, y: 0, dash: false }]);
-      expect(world.shrines[0].x).toBeLessThanOrEqual(courseFor(0).half - SHRINE_R + 1e-9);
+      expect(world.shrines[0].x).toBeLessThanOrEqual(courseFor(0).halves[0] - SHRINE_R + 1e-9);
     }
   });
 });
@@ -134,9 +144,9 @@ describe("the street's trouble", () => {
   });
 
   it("cannot pass through a rock", () => {
-    const world = race(1, 1);
+    const world = race(1, 0);
     parkRival(world);
-    const rock = course.rocks[0];
+    const rock = courseFor(0).rocks[0];
     Object.assign(world.shrines[0], { x: rock.x, y: rock.y + 4, seg: Math.floor(-rock.y / 11) });
     for (let t = 0; t < 60; t++) {
       stepCarry(world, [forward]);
@@ -150,7 +160,7 @@ describe("the street's trouble", () => {
     for (let tick = 0; tick < 300; tick += 10) {
       const deer = deerAt(course, 0, tick);
       const across = Math.hypot(deer.x - course.deer[0].x, deer.y - course.deer[0].y);
-      expect(across).toBeLessThanOrEqual(course.half - DEER_R);
+      expect(across).toBeLessThanOrEqual(course.halves[0] - DEER_R);
       seen.add(Math.round(deer.x));
     }
     expect(seen.size).toBeGreaterThan(3);
@@ -179,6 +189,81 @@ describe("the street's trouble", () => {
     expect(seen).toContain("ram");
     expect(world.shrines[0].tilt).toBeGreaterThan(0);
     expect(world.shrines[1].tilt).toBeGreaterThan(0);
+  });
+});
+
+describe("forks", () => {
+  const course = courseFor(1);
+  const fork = course.forks[0];
+  const middle = (fork.from + fork.to) / 2;
+  /** A lone shrine placed in a fork, `across` from the middle of the street. */
+  function inFork(across: number, stage = 1) {
+    const world = race(1, stage);
+    parkRival(world);
+    const y = -middle * 11;
+    Object.assign(world.shrines[0], { x: middleAt(courseFor(stage), y) + across, y, seg: Math.floor(middle) });
+    return world;
+  }
+
+  it("widen the street and put an island down its middle", () => {
+    expect(halfAt(course, middle)).toBeGreaterThan(halfAt(course, fork.from - 2) + 2);
+    expect(islandAt(course, middle)).toBeGreaterThan(1);
+    expect(islandAt(course, fork.from - 0.1)).toBe(0);
+    // Each branch is wide enough to carry a shrine down.
+    expect(halfAt(course, middle) - islandAt(course, middle)).toBeGreaterThan(SHRINE_R * 2 + 1);
+  });
+
+  it("do not let a shrine through the island", () => {
+    const world = inFork(3);
+    for (let t = 0; t < 60; t++) {
+      stepCarry(world, [{ x: -1, y: 0, dash: false }]);
+      const across = Math.abs(world.shrines[0].x - middleAt(course, world.shrines[0].y));
+      expect(across).toBeGreaterThan(islandAt(course, -world.shrines[0].y / 11) + SHRINE_R - 0.3);
+    }
+  });
+
+  it("offer a gift box down one branch and a fast strip down the other", () => {
+    const box = course.boxes.find((b) => Math.abs(-b.y / 11 - middle) < 0.2)!;
+    const boxSide = Math.sign(box.x - middleAt(course, box.y));
+    expect(boxSide).toBe(fork.box);
+    for (const boost of course.boosts.slice(0, 3)) expect(Math.sign(boost.x - middleAt(course, boost.y))).toBe(-fork.box);
+
+    const run = (side: number) => {
+      const world = inFork(side * fork.lane);
+      for (let t = 0; t < 12; t++) stepCarry(world, [forward]);
+      return -world.shrines[0].vy;
+    };
+    expect(run(-fork.box)).toBeGreaterThan(run(fork.box) * 1.2);
+  });
+});
+
+describe("catching up", () => {
+  it("is easier in the other shrine's wake", () => {
+    const speed = (gap: number) => {
+      const world = race(1);
+      Object.assign(world.shrines[0], { x: 0, y: -14, seg: 1 });
+      Object.assign(world.shrines[1], { x: 0, y: -14 - gap, seg: 1, stun: 9999 });
+      for (let t = 0; t < 8; t++) stepCarry(world, [forward]);
+      return -world.shrines[0].vy;
+    };
+    expect(speed(5)).toBeGreaterThan(speed(40) * 1.1);
+  });
+});
+
+describe("the mountain pass", () => {
+  it("has boulders rolling back up the street that throw a shrine back", () => {
+    const course = courseFor(2);
+    const [now, later] = [rollerAt(course, 0, 100), rollerAt(course, 0, 130)];
+    expect(later.y).toBeGreaterThan(now.y);
+
+    const world = race(1, 2);
+    parkRival(world);
+    world.tick = 100;
+    Object.assign(world.shrines[0], { x: now.x, y: now.y + ROLLER_R + SHRINE_R - 0.2, seg: Math.floor(-now.y / 11), vy: -6 });
+    const seen = kinds(world, [forward]);
+    expect(seen).toContain("knock");
+    expect(world.shrines[0].vy).toBeGreaterThan(0);
+    expect(world.shrines[0].tilt).toBeGreaterThan(0.2);
   });
 });
 

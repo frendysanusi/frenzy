@@ -100,3 +100,23 @@ test("it also fits a laptop", async ({ browser }) => {
   await page.waitForTimeout(4000);
   await shot(page, "mikoshi-desktop");
 });
+
+test("each stage is a different place", async ({ browser }) => {
+  test.setTimeout(90_000);
+  const { page, errors } = await open(browser, "Ana", newCode());
+  await page.locator(".card-open", { hasText: "Mikoshi" }).click();
+  await sheet(page).getByRole("button", { name: "Mulai" }).click();
+
+  // Standing still loses each stage to the oni within seconds, which is a quick way through all three.
+  for (const [i, place] of ["Jalan Festival", "Hutan Rusa", "Lereng Gunung"].entries()) {
+    await expect(page.locator(".osh-place")).toContainText(`Ronde ${i + 1}/3 · ${place}`, { timeout: 30_000 });
+    await expect(page.locator(".osh-clock")).toBeVisible();
+    await page.keyboard.down("ArrowUp");
+    await page.waitForTimeout(2500);
+    await page.keyboard.up("ArrowUp");
+    await shot(page, `mikoshi-stage-${i + 1}`);
+    await expect(page.locator(".osh-card")).toContainText("Kalah", { timeout: 40_000 });
+  }
+  await expect(page.locator(".osh-card")).toContainText("Kalah 0–3", { timeout: 15_000 });
+  expect(errors).toEqual([]);
+});

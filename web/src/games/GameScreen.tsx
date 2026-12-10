@@ -296,7 +296,10 @@ export function GameScreen<World, Event>({ kit, room, me, t }: Props<World, Even
         {!info && <p className="osh-note">{g.loading}</p>}
         {info && phase === "countdown" && (
           <>
-            <p className="osh-note">{g.round(round, ROUNDS)}</p>
+            <p className="osh-note osh-place">
+              {g.round(round, ROUNDS)}
+              {kit.place && ` · ${kit.place(info.round, t)}`}
+            </p>
             <p className="osh-count" key={hud.seconds}>
               {hud.seconds || g.go}
             </p>

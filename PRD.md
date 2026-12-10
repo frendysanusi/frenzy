@@ -132,7 +132,12 @@ A *kenka matsuri*, a fighting festival. Everyone in the room is a fox carrying o
 - Tap "Wasshoi!" within about half a second of each other for a burst of speed. Hold it together to brace for an earthquake.
 - The street has mud (very slow), water (slippery), rocks, deer that cross, and earthquakes.
 - Gift boxes give one power at a time, fired by any carrier: a rocket, a mochi trap, a charm that blocks a hit, or salt that throws the oni back. The rival uses them too, and the shrine that is behind gets better ones.
-- First to the gate wins the stage. A shrine the oni catches loses it. Three stages, each harder; the score is stages won.
+- First to the gate wins the stage. A shrine the oni catches loses it. The score is stages won.
+- The street forks around islands: one branch has a gift box, the other a fast strip. Following in the other shrine's wake gives a tow, so being behind is not the end.
+- Three stages, each a different place and harder than the one before:
+  1. **Festival Street** at sunset: wide and gentle, rocks and a little mud, one fork.
+  2. **Deer Forest** after rain: deer crossing, puddles, tighter bends, two forks, one earthquake.
+  3. **Mountain Pass** at night: narrow and sharp, boulders rolling down against the race, three forks, three earthquakes, the fastest oni.
 
 Not built yet: a two-human-team mode for four or five players, a bridge with no walls, and more powers.
 
