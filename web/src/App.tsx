@@ -12,6 +12,7 @@ import { freshCode, roomCode, useStored } from "./lib/storage";
 const SCREENS: Record<string, ReturnType<typeof lazy<typeof import("./games/oshikura").default>>> = {
   oshikura: lazy(() => import("./games/oshikura")),
   mikoshi: lazy(() => import("./games/mikoshi")),
+  spot: lazy(() => import("./games/spot")),
 };
 
 const THEME_COLOR = { light: "#fbf5e6", dark: "#0b0914" };

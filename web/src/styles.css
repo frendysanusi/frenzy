@@ -375,6 +375,7 @@ p.osh.osh-note { display: grid; place-content: center; border-radius: 0; }
 .osh-card li { padding: 8px 14px 8px 12px; font-size: 16px; text-align: left; }
 .osh-card li span { flex: 1; }
 .osh-card strong { font: 700 19px var(--display); }
+.osh-card em { font: 700 15px var(--display); font-style: normal; color: #7dffb0; }
 .osh-card .is-best { border-color: var(--seat); background: color-mix(in srgb, var(--seat) 28%, #151124); }
 .osh-card .osh-note { display: inline-block; background: none; color: var(--ink-2); font-size: 14px; }
 .osh-stick {
@@ -414,6 +415,16 @@ p.osh.osh-note { display: grid; place-content: center; border-radius: 0; }
 .osh-race .is-us { background: #ffd23f; width: 24px; height: 24px; }
 .osh-race .is-rival { background: #5b4a8a; }
 .osh-race .is-chaser { background: #c2211c; border-radius: 5px; rotate: 45deg; }
+
+/* Spot the Difference shows two copies of a place with a line between them: stacked on a tall screen, side by side on a wide one. */
+.osh[data-game="spot"]::after { content: ""; position: absolute; left: 0; right: 0; top: calc(50% - 2px); height: 4px; background: #fff; box-shadow: 0 0 12px #0006; pointer-events: none; }
+@media (min-aspect-ratio: 1/1) {
+  .osh[data-game="spot"]::after { left: calc(50% - 2px); right: auto; top: 0; bottom: 0; width: 4px; height: auto; }
+}
+.osh[data-game="spot"] canvas { cursor: grab; }
+.osh[data-game="spot"] .osh-centre { z-index: 1; }
+.osh[data-game="spot"] .osh-meter { bottom: max(18px, env(safe-area-inset-bottom)); width: min(230px, calc(100% - 36px)); }
+.osh[data-game="spot"] .osh-meter i { background: linear-gradient(90deg, #7dffb0 calc(var(--level) * 100%), #ffffff33 0); }
 
 /* Oshikura's second button is the guard: round and blue, beside its meter. */
 .osh[data-game="oshikura"] .osh-use { border-radius: 50%; background: linear-gradient(#9fd8ff, #3b82f6); color: #fff; box-shadow: 0 0 26px #3b82f699, inset 0 2px 0 #ffffff88; animation: none; }

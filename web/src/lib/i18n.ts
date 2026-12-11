@@ -106,6 +106,14 @@ const id = {
     lost: "Kalah",
     final: (won: number, lost: number) => `${won > lost ? "Menang" : "Kalah"} ${won}–${lost}`,
   },
+  spot: {
+    scene: "Dua pulau untuk dibandingkan",
+    hintTouch: "Geser untuk memutar · cubit untuk zoom · ketuk perbedaannya",
+    hintKeys: "Tarik mouse atau panah untuk memutar · roda untuk zoom · klik perbedaannya",
+    found: (n: number, of: number) => `Ketemu ${n}/${of}`,
+    wrong: (s: number) => `Salah! Tunggu ${s} detik`,
+    places: ["Pantai", "Desa", "Kota", "Pasar Malam", "Salju"],
+  },
 };
 
 export type Text = typeof id;
@@ -211,6 +219,14 @@ const en: Text = {
     won: "You win!",
     lost: "You lose",
     final: (won, lost) => `${won > lost ? "Won" : "Lost"} ${won}–${lost}`,
+  },
+  spot: {
+    scene: "Two islands to compare",
+    hintTouch: "Drag to rotate · pinch to zoom · tap a difference",
+    hintKeys: "Drag the mouse or use arrows to rotate · wheel to zoom · click a difference",
+    found: (n, of) => `Found ${n}/${of}`,
+    wrong: (s) => `Wrong! Wait ${s} s`,
+    places: ["Beach", "Village", "City", "Night Market", "Snow"],
   },
 };
 

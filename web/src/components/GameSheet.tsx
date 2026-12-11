@@ -58,7 +58,7 @@ export function GameSheet({ game, lang, t, groupSize, voted, votes, online, isHo
                 ))}
               </ol>
             )}
-            {playable && isHost && counts.length > 0 && (
+            {playable && isHost && counts.length > 0 && !shown.noBots && (
               <div className="bots">
                 {shown.rival && (
                   <div className="bot">

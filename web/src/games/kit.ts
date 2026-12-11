@@ -1,4 +1,4 @@
-import type { MatchRules } from "@frenzy/shared";
+import type { Input, MatchRules } from "@frenzy/shared";
 import type { Text } from "../lib/i18n";
 
 /** A game's 3D scene, as the game screen drives it. */
@@ -25,12 +25,16 @@ export interface GameScene<World, Event> {
 export interface Hud {
   /** Seats that are out of the round. */
   out: boolean[];
+  /** Points won so far in the round being played, by seat, in games where they come one at a time. */
+  live?: number[];
   /** Whether this phone's action button does anything right now. */
   ready: boolean;
   /** A short line for the middle of the screen, such as "You fell!". */
   note?: string;
   /** A level from 0 to 1 for the meter, in games that have one. */
   meter?: number;
+  /** What the meter says beside it, when that changes as the game goes. */
+  meterLabel?: string;
   /** The name of the power this phone's side is holding; shows the second button. */
   item?: string;
   /** Set when that power is thrown by pulling its button back and letting go: the words that say so. */
@@ -51,12 +55,18 @@ export interface GameKit<World, Event> {
   /** Address of the looping music. */
   music: string;
   createScene(canvas: HTMLCanvasElement, seats: number, calm: boolean): GameScene<World, Event>;
+  /**
+   * For a game that is not steered with a stick: its own handling of fingers, mouse and keys on
+   * the play area. `read` is asked once a tick for what the player did since the last one.
+   */
+  controls?(area: HTMLElement, scene: GameScene<World, Event>): { read(): Partial<Input>; dispose(): void };
   /** Two reports of the same moment share a key, so it is shown and heard once. */
   eventKey(event: Event): number;
   hear(event: Event): void;
   /** Makes a function called every frame, for sounds that come from the world changing. */
   watch?(): (world: World, me: number, sound: boolean) => void;
   hud(world: World, me: number, t: Text): Hud;
+  /** `action` names the main button; a game with none leaves it empty. */
   text(t: Text): { scene: string; action: string; hintTouch: string; hintKeys: string; meter?: string; go?: string };
   /** The name of the place a round is played in, in games where each round is somewhere else. */
   place?(round: number, t: Text): string;

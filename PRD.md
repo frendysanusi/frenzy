@@ -85,7 +85,7 @@ Example: a game played in pairs with a maximum of 4. Two or four people play as 
 
 ### Every game
 
-The games are Oshikura and Mikoshi (see below). Each game must meet these:
+The games are Oshikura, Mikoshi and Spot the Difference (see below). Each game must meet these:
 
 - 1 to 5 people, about 4 minutes, with bots making up the minimum the game needs.
 - 3D, with touch controls on phones and keyboard controls on laptops.
@@ -144,3 +144,16 @@ Not built yet: a two-human-team mode for four or five players, a bridge with no 
 ## Open questions
 
 1. **Which game to build third**, and whether the pairs format (teams of two) gets a game.
+
+### Spot the Difference
+
+Two copies of a small 3D island, side by side or stacked, seen through one camera. Ten things differ between them. Shown as "Cari Bedanya" in Indonesian.
+
+- For 1 to 5 people, each for themselves. No bots.
+- Drag to turn the view all the way round, pinch or use the wheel to zoom, tap a difference in either copy.
+- The first to tap a difference takes its points and it is marked for everyone. A wrong tap stops that player's taps for 2 seconds.
+- Points by difficulty: missing 1, colour 2, size 3, turned 3, and 2 more on a small thing. The value shows only once it is found.
+- Five stages of 90 seconds, each a fuller place with subtler differences: beach, village, city, night market, snow. The place and its differences are drawn afresh every match.
+- The standings so far are shown after every stage, and the final result after the fifth.
+- Not built yet: teams, more than five players, hints.
+

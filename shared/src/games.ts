@@ -13,6 +13,8 @@ export interface Game {
   maxPlayers: number;
   /** Players are grouped in teams of this size; bots fill incomplete teams. */
   teamSize?: number;
+  /** The game is for people only: no bots can be seated. */
+  noBots?: boolean;
   /** The game brings its own opponent, whose level the host sets. */
   rival?: boolean;
   minutes: number;
@@ -78,6 +80,27 @@ export const GAMES: Game[] = [
       en: ["Drag the same way to carry the shrine.", "Dodge mud, rocks and deer. Grab gift boxes for powers.", "Tap Wasshoi! together for a burst. Reach the gate first!"],
     },
   },
+  {
+    id: "spot",
+    name: { id: "Cari Bedanya", en: "Spot the Difference" },
+    minPlayers: 1,
+    maxPlayers: 5,
+    noBots: true,
+    minutes: 8,
+    icon: "🔍",
+    shape: "tv",
+    accent: "#8ff0c4",
+    accent2: "#22b5a0",
+    status: "ready",
+    blurb: {
+      id: "Dua pulau 3D yang mirip, sepuluh perbedaan. Siapa cepat menemukan, dia yang dapat poin.",
+      en: "Two 3D islands that look alike, ten differences. Whoever spots one first takes its points.",
+    },
+    steps: {
+      id: ["Geser untuk memutar, cubit untuk zoom.", "Ketuk perbedaannya. Yang sulit nilainya lebih besar.", "Salah ketuk berarti menunggu 2 detik. Lima babak, poin terbanyak menang."],
+      en: ["Drag to rotate, pinch to zoom.", "Tap a difference. Harder ones are worth more.", "A wrong tap costs a 2-second wait. Five stages, most points wins."],
+    },
+  },
 ];
 
 /** Bots needed to reach the minimum and to complete every team. */
@@ -94,7 +117,7 @@ export const fitsGroup = (game: Game, players: number) =>
 export function botChoices(game: Game, players: number) {
   const choices: number[] = [];
   for (let bots = botsNeeded(game, players); players + bots <= game.maxPlayers; bots += game.teamSize ?? 1) choices.push(bots);
-  return choices;
+  return game.noBots ? choices.slice(0, 1) : choices;
 }
 
 /** The bots to seat: `wanted` when it is a valid choice, otherwise the fewest the game needs, at the normal level. */

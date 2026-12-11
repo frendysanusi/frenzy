@@ -1,4 +1,4 @@
-import { type Input, type MatchInfo, type MatchSnap, type Phase, ROUNDS, TICK_RATE } from "@frenzy/shared";
+import { IDLE, type Input, type MatchInfo, type MatchSnap, type Phase, ROUNDS, TICK_RATE } from "@frenzy/shared";
 import type { Room } from "@colyseus/sdk";
 import { useEffect, useRef, useState } from "react";
 import type { Text } from "../lib/i18n";
@@ -120,7 +120,10 @@ export function GameScreen<World, Event>({ kit, room, me, t }: Props<World, Even
     // Steering comes from the keys held and from a thumb dragged anywhere on the screen.
     const held = new Set<string>();
     let thumb = { id: -1, x: 0, y: 0, dx: 0, dy: 0, at: 0, moved: false };
+    // A game with its own controls reads them itself; the stick, the keys and the buttons are for the others.
+    const own = kit.controls?.(area, scene);
     const read = (): Input => {
+      if (own) return { ...IDLE, ...own.read() };
       let [x, y] = [thumb.dx, thumb.dy];
       for (const key of held) [x, y] = [x + (KEYS[key]?.[0] ?? 0), y + (KEYS[key]?.[1] ?? 0)];
       const dash = dashNow.current || dashHeld.current || held.has("Space");
@@ -179,13 +182,15 @@ export function GameScreen<World, Event>({ kit, room, me, t }: Props<World, Even
       showStick(false);
     };
 
-    addEventListener("keydown", onKey);
-    addEventListener("keyup", onKey);
-    addEventListener("blur", onHide);
-    area.addEventListener("pointerdown", onDown);
-    addEventListener("pointermove", onMove);
-    addEventListener("pointerup", onUp);
-    addEventListener("pointercancel", onUp);
+    if (!own) {
+      addEventListener("keydown", onKey);
+      addEventListener("keyup", onKey);
+      addEventListener("blur", onHide);
+      area.addEventListener("pointerdown", onDown);
+      addEventListener("pointermove", onMove);
+      addEventListener("pointerup", onUp);
+      addEventListener("pointercancel", onUp);
+    }
 
     let frame = 0;
     let last = performance.now();
@@ -239,6 +244,7 @@ export function GameScreen<World, Event>({ kit, room, me, t }: Props<World, Even
       removeEventListener("pointermove", onMove);
       removeEventListener("pointerup", onUp);
       removeEventListener("pointercancel", onUp);
+      own?.dispose();
       scene.dispose();
     };
   }, [room, kit, seats.length, mine]);
@@ -247,6 +253,7 @@ export function GameScreen<World, Event>({ kit, room, me, t }: Props<World, Even
   const text = kit.text(t);
   const { phase } = hud;
   const round = (info?.round ?? 0) + 1;
+  const rounds = kit.rules.rounds ?? ROUNDS;
   const all = seats.map((seat, i) => ({
     ...seat,
     i,
@@ -267,7 +274,7 @@ export function GameScreen<World, Event>({ kit, room, me, t }: Props<World, Even
       <canvas ref={canvas} aria-label={text.scene} />
 
       <header className="osh-top">
-        <span className="osh-pill">{g.round(round, ROUNDS)}</span>
+        <span className="osh-pill">{g.round(round, rounds)}</span>
         {phase === "play" && <span className="osh-pill osh-clock">{hud.seconds}</span>}
         <span className={`osh-pill osh-delay is-${connection}`} title={g.delay}>
           {hud.delay} ms
@@ -288,7 +295,7 @@ export function GameScreen<World, Event>({ kit, room, me, t }: Props<World, Even
           <li key={seat.i} className={phase !== "podium" && hud.out[seat.i] ? "is-out" : ""} style={{ "--seat": SEAT_COLORS[seat.i] } as React.CSSProperties}>
             <b />
             <span>{seat.name}</span>
-            {!kit.coop && <strong>{seat.score}</strong>}
+            {!kit.coop && <strong>{seat.score + (phase === "play" ? (hud.live?.[seat.i] ?? 0) : 0)}</strong>}
             {hud.out[seat.i] && <span className="sr">{g.out}</span>}
           </li>
         ))}
@@ -311,7 +318,7 @@ export function GameScreen<World, Event>({ kit, room, me, t }: Props<World, Even
         {info && phase === "countdown" && (
           <>
             <p className="osh-note osh-place">
-              {g.round(round, ROUNDS)}
+              {g.round(round, rounds)}
               {kit.place && ` · ${kit.place(info.round, t)}`}
             </p>
             <p className="osh-count" key={hud.seconds}>
@@ -333,7 +340,8 @@ export function GameScreen<World, Event>({ kit, room, me, t }: Props<World, Even
             )}
             {!kit.coop && (
               <ol>
-                {(phase === "podium" ? byScore : rank("gained")).map((seat) => (
+                {/* After every round, the standings so far, with what the round just added. */}
+                {byScore.map((seat) => (
                   <li
                     key={seat.i}
                     className={phase === "podium" && seat.place === 1 ? "is-best" : ""}
@@ -345,7 +353,8 @@ export function GameScreen<World, Event>({ kit, room, me, t }: Props<World, Even
                       {seat.name}
                       {seat.i === mine && ` (${t.you})`}
                     </span>
-                    {phase === "podium" ? <strong>{g.points(seat.score)}</strong> : seat.gained > 0 && <strong>+{seat.gained}</strong>}
+                    {phase === "roundEnd" && seat.gained > 0 && <em>+{seat.gained}</em>}
+                    <strong>{g.points(seat.score)}</strong>
                   </li>
                 ))}
               </ol>
@@ -357,7 +366,7 @@ export function GameScreen<World, Event>({ kit, room, me, t }: Props<World, Even
 
       {phase === "play" && hud.meter !== undefined && (
         <span className="osh-pill osh-meter" role="meter" aria-label={text.meter} aria-valuenow={Math.round(hud.meter * 100)} aria-valuemin={0} aria-valuemax={100}>
-          {text.meter}
+          {hud.meterLabel ?? text.meter}
           <i style={{ "--level": hud.meter } as React.CSSProperties} />
         </span>
       )}
@@ -403,7 +412,7 @@ export function GameScreen<World, Event>({ kit, room, me, t }: Props<World, Even
           {hud.pull && <small>{hud.pull}</small>}
         </button>
       )}
-      {mine >= 0 && (
+      {mine >= 0 && text.action && (
         <button
           type="button"
           className="osh-dash"

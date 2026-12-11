@@ -114,7 +114,7 @@ test("the lobby still opens and says so when the game server is unreachable", as
   await page.goto(`/?room=${newCode()}`);
 
   await expect(page.locator(".conn")).toHaveText("Server game tidak terjangkau. Mencoba lagi…");
-  await expect(page.locator(".card")).toHaveCount(2);
+  await expect(page.locator(".card")).toHaveCount(3);
   await expect(page.locator(".card .vote").first()).toBeDisabled();
   await shot(page, "server-unreachable");
 });

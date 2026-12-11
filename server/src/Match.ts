@@ -35,7 +35,7 @@ interface Seat {
   ack: number;
 }
 
-/** One match of a game inside a room: three rounds of its rules, then a podium, then `onEnd`. */
+/** One match of a game inside a room: the rounds of its rules, then a podium, then `onEnd`. */
 export class Match<World, Event> {
   private seats: Seat[];
   private rules: MatchRules<World, Event>;
@@ -93,7 +93,7 @@ export class Match<World, Event> {
     else this.room.broadcast("game", info);
   }
 
-  /** Takes `[seq, x, y, dash, use, ax, ay]` from a phone. */
+  /** Takes `[seq, x, y, dash, use, ax, ay, pick]` from a phone. */
   input(sessionId: string, message: unknown) {
     const seat = this.seats.find((s) => s.id === sessionId);
     const seq = Array.isArray(message) ? message[0] : null;
@@ -150,7 +150,7 @@ export class Match<World, Event> {
     } else if (this.left <= 0) {
       if (this.phase === "countdown") this.enter("play", this.rules.roundTicks);
       else if (this.phase === "podium") return this.finish();
-      else if (this.round + 1 < ROUNDS) this.nextRound();
+      else if (this.round + 1 < (this.rules.rounds ?? ROUNDS)) this.nextRound();
       else this.enter("podium", PODIUM_TICKS);
     }
     if (++this.ticks % SNAP_EVERY === 0) this.broadcast();
