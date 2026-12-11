@@ -6,7 +6,7 @@ import type { GameKit } from "../kit";
 import { playBoom, playBump, playChime, playFall, playFanfare, playHeave, playRing, playRumble, playWhoosh } from "../sfx";
 import { createScene } from "./scene";
 
-const KINDS: CarryEvent["kind"][] = ["knock", "ram", "heave", "drop", "gate", "box", "rocket", "boom", "block", "mochi", "charm", "salt", "rumble", "quake", "caught"];
+const KINDS: CarryEvent["kind"][] = ["knock", "ram", "heave", "drop", "gate", "box", "throw", "boom", "block", "mochi", "charm", "salt", "rumble", "quake", "caught"];
 
 const kit: GameKit<Carry, CarryEvent> = {
   id: "mikoshi",
@@ -23,7 +23,7 @@ const kit: GameKit<Carry, CarryEvent> = {
     else if (event.kind === "drop") playFall(ours);
     else if (event.kind === "gate") ours ? playFanfare() : playRumble();
     else if (event.kind === "box") ours && playChime();
-    else if (event.kind === "rocket") playWhoosh();
+    else if (event.kind === "throw") playWhoosh();
     else if (event.kind === "boom") playBoom();
     else if (event.kind === "block" || event.kind === "charm" || event.kind === "salt") playRing();
     else if (event.kind === "caught") ours ? playFall(true) : playFanfare();
@@ -33,7 +33,7 @@ const kit: GameKit<Carry, CarryEvent> = {
     const ours = world.shrines[0];
     const calling = world.calls[me] > 0;
     const others = world.calls.some((call, i) => i !== me && call > 0);
-    const incoming = world.rockets.some((rocket) => rocket.ttl > 0 && rocket.owner === 1);
+    const incoming = world.shots.some((shot) => shot.ttl > 0 && shot.owner === 1 && ITEMS[shot.item] === "firework");
     const item = ITEMS[ours.item];
     // The most urgent thing first.
     const note =
@@ -50,6 +50,7 @@ const kit: GameKit<Carry, CarryEvent> = {
       note,
       meter: ours.tilt,
       item: item === "none" ? undefined : t.mik.items[item],
+      pull: item === "firework" || item === "mochi" ? t.mik.pull : undefined,
       race: { us: race.us, rival: race.rival, chaser: race.oni },
     };
   },

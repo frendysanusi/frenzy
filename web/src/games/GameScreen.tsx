@@ -19,6 +19,8 @@ interface Props<World, Event> {
 const TICK = 1 / TICK_RATE;
 /** How far the thumb travels, in pixels, for full steering. */
 const STICK_REACH = 56;
+/** How far a power is pulled back, in pixels, for the longest throw. */
+const PULL_REACH = 110;
 const KEYS: Record<string, [number, number]> = {
   ArrowLeft: [-1, 0],
   ArrowRight: [1, 0],
@@ -38,7 +40,10 @@ export function GameScreen<World, Event>({ kit, room, me, t }: Props<World, Even
   const tags = useRef<(HTMLSpanElement | null)[]>([]);
   const delay = useRef(0);
   const dashNow = useRef(false);
-  const useNow = useRef(false);
+  /** The power button being pulled back like a sling: where the pull started and the aim it gives so far. */
+  const pull = useRef<{ id: number; x: number; y: number; ax: number; ay: number } | null>(null);
+  /** The aim of a power let go since the last tick. */
+  const thrown = useRef<{ x: number; y: number } | null>(null);
 
   const [sound, setSound] = useStored("sound", true);
   const soundOn = useRef(sound);
@@ -117,9 +122,10 @@ export function GameScreen<World, Event>({ kit, room, me, t }: Props<World, Even
       let [x, y] = [thumb.dx, thumb.dy];
       for (const key of held) [x, y] = [x + (KEYS[key]?.[0] ?? 0), y + (KEYS[key]?.[1] ?? 0)];
       const dash = dashNow.current || held.has("Space");
-      const use = useNow.current || held.has("KeyE") || held.has("Enter");
-      [dashNow.current, useNow.current] = [false, false];
-      return { x: Math.max(-1, Math.min(1, x)), y: Math.max(-1, Math.min(1, y)), dash, use };
+      // A key throws without an aim, which the game then takes for itself.
+      const shot = thrown.current ?? (held.has("KeyE") || held.has("Enter") ? { x: 0, y: 0 } : null);
+      [dashNow.current, thrown.current] = [false, null];
+      return { x: Math.max(-1, Math.min(1, x)), y: Math.max(-1, Math.min(1, y)), dash, use: !!shot, ax: shot?.x ?? 0, ay: shot?.y ?? 0 };
     };
 
     const onKey = (e: KeyboardEvent) => {
@@ -191,6 +197,7 @@ export function GameScreen<World, Event>({ kit, room, me, t }: Props<World, Even
       }
       if (sim.world) {
         watch?.(sim.world, mine, soundOn.current);
+        scene.aim?.(pull.current && { x: pull.current.ax, y: pull.current.ay });
         scene.render(sim.world, mine, dt, sim.phase === "play" ? owed : 0);
         const [width, height] = [area.clientWidth, area.clientHeight];
         tags.current.forEach((tag, i) => {
@@ -356,8 +363,37 @@ export function GameScreen<World, Event>({ kit, room, me, t }: Props<World, Even
       )}
       <span className="osh-stick" ref={stick} hidden aria-hidden="true" />
       {mine >= 0 && phase === "play" && hud.item && (
-        <button type="button" className="osh-use" onPointerDown={() => (useNow.current = true)}>
+        <button
+          type="button"
+          className="osh-use"
+          onPointerDown={(e) => {
+            e.currentTarget.setPointerCapture(e.pointerId);
+            pull.current = { id: e.pointerId, x: e.clientX, y: e.clientY, ax: 0, ay: 0 };
+          }}
+          onPointerMove={(e) => {
+            const held = pull.current;
+            if (held?.id !== e.pointerId) return;
+            // Pulled back like a sling: the power flies the opposite way, further the further it is pulled.
+            const [dx, dy] = [e.clientX - held.x, e.clientY - held.y];
+            const length = Math.hypot(dx, dy);
+            const scale = length < 14 ? 0 : 1 / Math.max(length, PULL_REACH);
+            [held.ax, held.ay] = [-dx * scale, -dy * scale];
+            const slack = Math.min(1, PULL_REACH / (length || 1));
+            e.currentTarget.style.translate = `${dx * slack}px ${dy * slack}px`;
+          }}
+          onPointerUp={(e) => {
+            if (pull.current?.id !== e.pointerId) return;
+            thrown.current = { x: pull.current.ax, y: pull.current.ay };
+            pull.current = null;
+            e.currentTarget.style.translate = "";
+          }}
+          onPointerCancel={(e) => {
+            pull.current = null;
+            e.currentTarget.style.translate = "";
+          }}
+        >
           {hud.item}
+          {hud.pull && <small>{hud.pull}</small>}
         </button>
       )}
       {mine >= 0 && (

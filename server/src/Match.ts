@@ -93,7 +93,7 @@ export class Match<World, Event> {
     else this.room.broadcast("game", info);
   }
 
-  /** Takes `[seq, x, y, dash, use]` from a phone. */
+  /** Takes `[seq, x, y, dash, use, ax, ay]` from a phone. */
   input(sessionId: string, message: unknown) {
     const seat = this.seats.find((s) => s.id === sessionId);
     const seq = Array.isArray(message) ? message[0] : null;

@@ -131,7 +131,7 @@ A *kenka matsuri*, a fighting festival. Everyone in the room is a fox carrying o
 - The shrine moves by the average of everyone's steering. Pulling apart, knocks and rams tilt it; at full tilt it drops for a moment.
 - Tap "Wasshoi!" within about half a second of each other for a burst of speed. Hold it together to brace for an earthquake.
 - The street has mud (very slow), water (slippery), rocks, deer that cross, and earthquakes.
-- Gift boxes give one power at a time, fired by any carrier: a rocket, a mochi trap, a charm that blocks a hit, or salt that throws the oni back. The rival uses them too, and the shrine that is behind gets better ones.
+- Gift boxes give one power at a time, used by any carrier: a firework or a mochi trap, thrown by pulling the power button back like a sling and letting go, so it lands where it was aimed; a charm that blocks a hit; or salt that throws the oni back. The rival uses them too, and the shrine that is behind gets better ones.
 - First to the gate wins the stage. A shrine the oni catches loses it. The score is stages won.
 - The street forks around islands: one branch has a gift box, the other a fast strip. Following in the other shrine's wake gives a tow, so being behind is not the end.
 - Three stages, each a different place and harder than the one before:

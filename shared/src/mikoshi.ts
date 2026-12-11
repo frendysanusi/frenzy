@@ -21,21 +21,24 @@ export const QUAKE_TICKS = 1.5 * TICK_RATE;
 const DT = 1 / TICK_RATE;
 const ACCEL = 21 * DT;
 const DRAG = 0.94;
-const SEGMENTS = 30;
-const SEGMENT = 11;
+/** The street is this many stretches long, each this long. */
+export const SEGMENTS = 30;
+export const SEGMENT = 11;
 const HEAVE = 8;
 const HEAVE_REST = 2.5 * TICK_RATE;
 const STUN_TICKS = 1.5 * TICK_RATE;
 const TAKE_R = SHRINE_R + 0.6;
-const ROCKET_SPEED = 26 * DT;
-const ROCKET_TICKS = 3 * TICK_RATE;
-const MOCHI_TICKS = 12 * TICK_RATE;
+/** How far a power can be thrown, and how near a firework has to land to hit a shrine. */
+export const THROW_RANGE = 30;
+export const BLAST_R = SHRINE_R + 1.7;
+export const MOCHI_TICKS = 12 * TICK_RATE;
 const CHARM_TICKS = 10 * TICK_RATE;
 const SALT = 24;
 const ONI_START = 32;
 const DEER_PERIOD = 5 * TICK_RATE;
 
-export const ITEMS = ["none", "rocket", "mochi", "charm", "salt"] as const;
+/** A firework and a mochi are thrown and land where they were aimed; a charm and salt work at once. */
+export const ITEMS = ["none", "firework", "mochi", "charm", "salt"] as const;
 export type Item = (typeof ITEMS)[number];
 
 /** How long a fork lasts, in segments, and how far its island reaches from the middle of the street. */
@@ -241,15 +244,19 @@ export interface Shrine {
   done: boolean;
 }
 
-interface Rocket {
-  /** Which shrine fired it. */
+/** A thrown power in the air. It flies in an arc from where it was thrown to where it was aimed. */
+export interface Shot {
+  /** Which shrine threw it. */
   owner: number;
-  y: number;
-  /** How far to the side of the middle of the street it flies. */
-  off: number;
-  /** -1 flies down the street, 1 back up it. */
-  dir: number;
-  /** Ticks left; 0 means the slot is free. */
+  /** Index into `ITEMS`. */
+  item: number;
+  fx: number;
+  fy: number;
+  tx: number;
+  ty: number;
+  /** Ticks in the air so far. */
+  age: number;
+  /** Ticks the whole flight takes; 0 means the slot is free. */
   ttl: number;
 }
 
@@ -271,7 +278,7 @@ export interface Carry {
   boxes: number;
   /** Ours, then the rival's. */
   shrines: [Shrine, Shrine];
-  rockets: Rocket[];
+  shots: Shot[];
   mochi: Mochi[];
   /** By seat: ticks left on that carrier's open "wasshoi". */
   calls: number[];
@@ -285,12 +292,12 @@ export interface Carry {
 }
 
 export interface CarryEvent {
-  kind: "knock" | "ram" | "heave" | "drop" | "gate" | "box" | "rocket" | "boom" | "block" | "mochi" | "charm" | "salt" | "rumble" | "quake" | "caught";
-  /** 0 for our shrine, 1 for the rival. */
+  kind: "knock" | "ram" | "heave" | "drop" | "gate" | "box" | "throw" | "boom" | "block" | "mochi" | "charm" | "salt" | "rumble" | "quake" | "caught";
+  /** 0 for our shrine, 1 for the rival. For a boom, the shrine it was thrown at. */
   who: number;
   x: number;
   y: number;
-  /** For a knock or ram, how hard; for a box, which one. */
+  /** For a knock or ram, how hard; for a box, which one; for a boom, 1 for a hit and 0 for a miss. */
   power: number;
 }
 
@@ -309,7 +316,7 @@ export function createCarry(seats: number, stage: number, rival: BotLevel = "nor
     oni: ONI_START,
     boxes: 0,
     shrines: [newShrine(-1.8), newShrine(1.8)],
-    rockets: Array.from({ length: SLOTS }, () => ({ owner: 0, y: 0, off: 0, dir: 0, ttl: 0 })),
+    shots: Array.from({ length: SLOTS }, () => ({ owner: 0, item: 0, fx: 0, fy: 0, tx: 0, ty: 0, age: 0, ttl: 0 })),
     mochi: Array.from({ length: SLOTS }, () => ({ owner: 0, x: 0, y: 0, ttl: 0 })),
     calls: each(0),
     held: each(false),
@@ -393,27 +400,46 @@ function wouldFire(world: Carry, who: number, skill: Skill) {
   const [self, other] = [world.shrines[who], world.shrines[1 - who]];
   if (!self.item || world.tick % Math.max(skill.patience, 1) !== 0) return false;
   const item = ITEMS[self.item];
-  if (item === "rocket") return Math.abs(other.y - self.y) < 45;
-  // Mochi is dropped behind, so it only helps from in front.
-  if (item === "mochi") return other.y - self.y > 3 && other.y - self.y < 16;
+  // A throw is only worth it with the other shrine in reach.
+  if (item === "firework" || item === "mochi") return (other.x - self.x) ** 2 + (other.y - self.y) ** 2 < THROW_RANGE * THROW_RANGE;
   if (item === "salt") return world.oni - self.y < 11;
   return true;
 }
 
-function fire(world: Carry, who: number, say: (kind: CarryEvent["kind"], who: number, power?: number) => void) {
+/**
+ * Where a throw would land and how many ticks it would fly. (`ax`, `ay`) is the aim, a full pull
+ * reaching `THROW_RANGE`. With no aim it goes for the other shrine, led by where that is heading;
+ * a mochi is put a little further on, in its way.
+ */
+export function throwFrom(world: Carry, who: number, ax = 0, ay = 0) {
   const [self, other] = [world.shrines[who], world.shrines[1 - who]];
+  let [dx, dy] = [ax * THROW_RANGE, ay * THROW_RANGE];
+  if (ax * ax + ay * ay < 0.01) {
+    const gap = Math.sqrt((other.x - self.x) ** 2 + (other.y - self.y) ** 2);
+    const lead = (12 + Math.min(gap, THROW_RANGE) * 1.1) / TICK_RATE + (ITEMS[self.item] === "mochi" ? 0.6 : 0);
+    [dx, dy] = [other.x + other.vx * lead - self.x, other.y + other.vy * lead - self.y];
+  }
+  const reach = Math.sqrt(dx * dx + dy * dy);
+  if (reach > THROW_RANGE) [dx, dy] = [(dx / reach) * THROW_RANGE, (dy / reach) * THROW_RANGE];
+  return { x: self.x + dx, y: self.y + dy, ticks: Math.round(12 + Math.min(reach, THROW_RANGE) * 1.1) };
+}
+
+/** A driver's aim: at the other shrine, off by as much as its hand wanders. */
+function botAim(world: Carry, who: number, skill: Skill) {
+  const self = world.shrines[who];
+  const spot = throwFrom(world, who);
+  const off = (seed: number) => waver(world.tick, seed + who) * skill.sway * 9;
+  return { ax: (spot.x + off(90) - self.x) / THROW_RANGE, ay: (spot.y + off(95) - self.y) / THROW_RANGE };
+}
+
+function fire(world: Carry, who: number, ax: number, ay: number, say: (kind: CarryEvent["kind"], who: number, power?: number) => void) {
+  const self = world.shrines[who];
   const item = ITEMS[self.item];
-  self.item = 0;
-  const course = courseFor(world.stage);
-  if (item === "rocket") {
-    const slot = world.rockets.find((r) => r.ttl === 0) ?? world.rockets[0];
-    // It flies along the street at where the other shrine is now, so swerving gets out of its way.
-    Object.assign(slot, { owner: who, y: self.y, off: other.x - middleAt(course, other.y), dir: other.y < self.y ? -1 : 1, ttl: ROCKET_TICKS });
-    say("rocket", who);
-  } else if (item === "mochi") {
-    const slot = world.mochi.find((m) => m.ttl === 0) ?? world.mochi[0];
-    Object.assign(slot, { owner: who, x: self.x, y: self.y + PATCH_R + 0.6, ttl: MOCHI_TICKS });
-    say("mochi", who);
+  if (item === "firework" || item === "mochi") {
+    const spot = throwFrom(world, who, ax, ay);
+    const slot = world.shots.find((shot) => shot.ttl === 0) ?? world.shots[0];
+    Object.assign(slot, { owner: who, item: self.item, fx: self.x, fy: self.y, tx: spot.x, ty: spot.y, age: 0, ttl: spot.ticks });
+    say("throw", who);
   } else if (item === "charm") {
     self.shield = CHARM_TICKS;
     say("charm", who);
@@ -421,6 +447,7 @@ function fire(world: Carry, who: number, say: (kind: CarryEvent["kind"], who: nu
     world.oni += SALT;
     say("salt", who);
   }
+  self.item = 0;
 }
 
 /** Advances the race one tick, in place. */
@@ -434,7 +461,8 @@ export function stepCarry(world: Carry, inputs: Input[]): CarryEvent[] {
   world.tick++;
 
   // Our carriers: their pushes add up, and their calls and held buttons are counted.
-  let [sumX, sumY, effort, carriers, calling, holding, using] = [0, 0, 0, 0, 0, 0, false];
+  let [sumX, sumY, effort, carriers, calling, holding] = [0, 0, 0, 0, 0, 0];
+  let thrower: Input | undefined;
   for (let i = 0; i < world.calls.length; i++) {
     if (world.gone[i]) continue;
     const input = inputs[i] ?? IDLE;
@@ -444,7 +472,7 @@ export function stepCarry(world: Carry, inputs: Input[]): CarryEvent[] {
     world.held[i] = input.dash;
     if (world.calls[i] > 0) calling++;
     if (input.dash) holding++;
-    using ||= !!input.use;
+    if (input.use) thrower ??= input;
 
     let { x, y } = input;
     const length = Math.sqrt(x * x + y * y);
@@ -465,8 +493,11 @@ export function stepCarry(world: Carry, inputs: Input[]): CarryEvent[] {
   // Everyone holding on braces our shrine. The rival braces if it is good enough.
   const braced = [carriers > 0 && holding === carriers, world.level === 2 || (world.level === 1 && waver(world.tick >> 7, 77) > 0)];
 
-  if (carriers && using && ours.item && !ours.stun) fire(world, US, say);
-  if (wouldFire(world, RIVAL, rival) && !theirs.stun) fire(world, RIVAL, say);
+  if (thrower && ours.item && !ours.stun) fire(world, US, thrower.ax ?? 0, thrower.ay ?? 0, say);
+  if (wouldFire(world, RIVAL, rival) && !theirs.stun) {
+    const aim = botAim(world, RIVAL, rival);
+    fire(world, RIVAL, aim.ax, aim.ay, say);
+  }
 
   world.shrines.forEach((shrine, who) => {
     shrine.tilt = Math.max(shrine.tilt - 0.004, 0);
@@ -603,21 +634,30 @@ export function stepCarry(world: Carry, inputs: Input[]): CarryEvent[] {
     [ours.x, ours.y, theirs.x, theirs.y] = [ours.x - nx * overlap, ours.y - ny * overlap, theirs.x + nx * overlap, theirs.y + ny * overlap];
   }
 
-  for (const rocket of world.rockets) {
-    if (rocket.ttl === 0) continue;
-    rocket.ttl--;
-    rocket.y += rocket.dir * ROCKET_SPEED;
-    const target = world.shrines[1 - rocket.owner];
-    const x = middleAt(course, rocket.y) + rocket.off;
-    if (Math.abs(rocket.y - target.y) > 1.3 || Math.abs(x - target.x) > SHRINE_R + 0.7) continue;
-    rocket.ttl = 0;
-    if (target.shield > 0) {
-      target.shield = 0;
-      say("block", 1 - rocket.owner);
-    } else {
-      [target.tilt, target.vx, target.vy] = [target.tilt + 0.6, target.vx * 0.35, target.vy * 0.35];
-      say("boom", 1 - rocket.owner);
+  // Thrown powers come down where they were aimed, whoever is or is not there by then.
+  for (const shot of world.shots) {
+    if (shot.ttl === 0 || ++shot.age < shot.ttl) continue;
+    shot.ttl = 0;
+    const victim = 1 - shot.owner;
+    const target = world.shrines[victim];
+    if (ITEMS[shot.item] === "mochi") {
+      const slot = world.mochi.find((m) => m.ttl === 0) ?? world.mochi[0];
+      Object.assign(slot, { owner: shot.owner, x: shot.tx, y: shot.ty, ttl: MOCHI_TICKS });
+      events.push({ kind: "mochi", who: shot.owner, x: shot.tx, y: shot.ty, power: 0 });
+      continue;
     }
+    const [dx, dy] = [target.x - shot.tx, target.y - shot.ty];
+    const apart = Math.sqrt(dx * dx + dy * dy);
+    const hit = apart < BLAST_R && !target.out;
+    if (hit && target.shield > 0) {
+      target.shield = 0;
+      say("block", victim);
+    } else if (hit) {
+      // The blast tips the shrine, stops it short and shoves it away from where it went off.
+      const shove = apart > 0.2 ? 4 / apart : 0;
+      [target.tilt, target.vx, target.vy] = [target.tilt + 0.6, target.vx * 0.35 + dx * shove, target.vy * 0.35 + dy * shove];
+    }
+    events.push({ kind: "boom", who: victim, x: shot.tx, y: shot.ty, power: hit ? 1 : 0 });
   }
   for (const mochi of world.mochi) if (mochi.ttl > 0) mochi.ttl--;
 
@@ -678,18 +718,19 @@ export function botCarry(world: Carry, me: number, level: BotLevel = "normal"): 
   const joins = heard > 0 && world.calls[me] === 0 && CALL_TICKS - heard >= bot.react;
   const starts = bot.calls > 0 && shrine.rest === 0 && world.calls[me] === 0 && (world.tick + me * 7) % bot.calls === 0;
   const braces = level !== "easy" && quakeAt(courseFor(world.stage), world.tick) > 0;
-  return { ...push, dash: joins || starts || braces, use: wouldFire(world, US, bot) };
+  const use = wouldFire(world, US, bot);
+  return { ...push, dash: joins || starts || braces, use, ...(use ? botAim(world, US, bot) : {}) };
 }
 
 const HEAD = 5;
 const SHRINE_FIELDS = 12;
-const SLOT_FIELDS = 5;
+const SLOT_FIELDS = 8;
 const FIXED = HEAD + SHRINE_FIELDS * 2 + SLOTS * SLOT_FIELDS + SLOTS * 4;
 
 export const packCarry = (w: Carry) => [
   w.tick, w.stage, w.level, w.oni, w.boxes,
   ...w.shrines.flatMap((s) => [s.x, s.y, s.vx, s.vy, s.seg, s.tilt, s.stun, s.rest, s.item, s.shield, s.out ? 1 : 0, s.done ? 1 : 0]),
-  ...w.rockets.flatMap((r) => [r.owner, r.y, r.off, r.dir, r.ttl]),
+  ...w.shots.flatMap((s) => [s.owner, s.item, s.fx, s.fy, s.tx, s.ty, s.age, s.ttl]),
   ...w.mochi.flatMap((m) => [m.owner, m.x, m.y, m.ttl]),
   ...w.calls,
   ...w.held.map(Number),
@@ -703,8 +744,8 @@ export function unpackCarry(p: number[]): Carry {
     const [x, y, vx, vy, seg, tilt, stun, rest, item, shield, out, done] = p.slice(at, at + SHRINE_FIELDS);
     return { x, y, vx, vy, seg, tilt, stun, rest, item, shield, out: out === 1, done: done === 1 };
   };
-  const rocketsAt = HEAD + SHRINE_FIELDS * 2;
-  const mochiAt = rocketsAt + SLOTS * SLOT_FIELDS;
+  const shotsAt = HEAD + SHRINE_FIELDS * 2;
+  const mochiAt = shotsAt + SLOTS * SLOT_FIELDS;
   const seats = (p.length - FIXED) / 5;
   const part = (n: number) => p.slice(FIXED + seats * n, FIXED + seats * (n + 1));
   return {
@@ -714,9 +755,9 @@ export function unpackCarry(p: number[]): Carry {
     oni: p[3],
     boxes: p[4],
     shrines: [shrine(HEAD), shrine(HEAD + SHRINE_FIELDS)],
-    rockets: Array.from({ length: SLOTS }, (_, i) => {
-      const [owner, y, off, dir, ttl] = p.slice(rocketsAt + i * SLOT_FIELDS, rocketsAt + (i + 1) * SLOT_FIELDS);
-      return { owner, y, off, dir, ttl };
+    shots: Array.from({ length: SLOTS }, (_, i) => {
+      const [owner, item, fx, fy, tx, ty, age, ttl] = p.slice(shotsAt + i * SLOT_FIELDS, shotsAt + (i + 1) * SLOT_FIELDS);
+      return { owner, item, fx, fy, tx, ty, age, ttl };
     }),
     mochi: Array.from({ length: SLOTS }, (_, i) => {
       const [owner, x, y, ttl] = p.slice(mochiAt + i * 4, mochiAt + (i + 1) * 4);

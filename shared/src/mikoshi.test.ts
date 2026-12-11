@@ -8,8 +8,10 @@ import {
   PATCH_R,
   QUAKE_WARN_TICKS,
   ROCK_R,
+  BLAST_R,
   ROLLER_R,
   SHRINE_R,
+  THROW_RANGE,
   botCarry,
   carryOver,
   carryProgress,
@@ -25,6 +27,7 @@ import {
   quakeAt,
   rollerAt,
   stepCarry,
+  throwFrom,
   unpackCarry,
 } from "./mikoshi.ts";
 import { BOT_LEVELS, type BotLevel } from "./room.ts";
@@ -335,31 +338,57 @@ describe("powers", () => {
     expect(given(5)).not.toContain("salt");
   });
 
-  it("rocket: hits a shrine in its line, tilting and slowing it", () => {
-    const world = armed("rocket");
+  /** Steps until nothing is in the air, and says what was seen. */
+  const land = (world: Carry, seen: string[] = []) => {
+    for (let t = 0; t < 60 && world.shots.some((shot) => shot.ttl > 0); t++) seen.push(...stepCarry(world, [IDLE]).map((e) => e.kind));
+    return seen;
+  };
+
+  it("firework: with no aim it is thrown at the other shrine, tipping it and stopping it short", () => {
+    const world = armed("firework");
     const seen = stepCarry(world, [use]).map((e) => e.kind);
-    for (let t = 0; t < 20; t++) seen.push(...stepCarry(world, [IDLE]).map((e) => e.kind));
-    expect(seen).toEqual(expect.arrayContaining(["rocket", "boom"]));
+    expect(seen).toContain("throw");
+    expect(world.shots.filter((shot) => shot.ttl > 0)).toHaveLength(1);
+    expect(world.shrines[1].tilt).toBe(0);
+    expect(land(world, seen)).toContain("boom");
     expect(world.shrines[1].tilt).toBeGreaterThan(0.5);
     expect(world.shrines[0].item).toBe(0);
   });
 
-  it("rocket: misses a shrine that swerves out of its line", () => {
-    const world = armed("rocket");
-    stepCarry(world, [use]);
-    world.shrines[1].x += 3;
-    const seen: string[] = [];
-    for (let t = 0; t < 30; t++) seen.push(...stepCarry(world, [IDLE]).map((e) => e.kind));
-    expect(seen).not.toContain("boom");
+  it("firework: lands where it was aimed, so a bad aim or a shrine that has moved on is a miss", () => {
+    const wide = armed("firework");
+    stepCarry(wide, [{ ...use, ax: 0.6, ay: -0.2 }]);
+    const shot = wide.shots.find((s) => s.ttl > 0)!;
+    expect(shot.tx - shot.fx).toBeCloseTo(0.6 * THROW_RANGE, 5);
+    expect(shot.ty - shot.fy).toBeCloseTo(-0.2 * THROW_RANGE, 5);
+    const booms = (world: Carry) => {
+      const seen: number[] = [];
+      for (let t = 0; t < 60; t++) for (const e of stepCarry(world, [IDLE])) if (e.kind === "boom") seen.push(e.power);
+      return seen;
+    };
+    expect(booms(wide)).toEqual([0]);
+    expect(wide.shrines[1].tilt).toBe(0);
+
+    const dodged = armed("firework");
+    stepCarry(dodged, [use]);
+    dodged.shrines[1].x += BLAST_R + 1;
+    expect(booms(dodged)).toEqual([0]);
   });
 
-  it("charm: blocks the next rocket", () => {
-    const world = armed("rocket");
+  it("a longer throw flies longer, and never further than the range", () => {
+    const near = armed("firework");
+    const far = armed("firework");
+    expect(throwFrom(far, 0, 0, -1).ticks).toBeGreaterThan(throwFrom(near, 0, 0, -0.3).ticks);
+    const over = throwFrom(far, 0, 1, -1);
+    expect(Math.hypot(over.x - far.shrines[0].x, over.y - far.shrines[0].y)).toBeCloseTo(THROW_RANGE, 5);
+  });
+
+  it("charm: blocks the next firework", () => {
+    const world = armed("firework");
     world.shrines[1].shield = 300;
-    const seen = stepCarry(world, [use]).map((e) => e.kind);
-    for (let t = 0; t < 20; t++) seen.push(...stepCarry(world, [IDLE]).map((e) => e.kind));
+    const seen = land(world, stepCarry(world, [use]).map((e) => e.kind));
     expect(seen).toContain("block");
-    expect(seen).not.toContain("boom");
+    expect(world.shrines[1].tilt).toBe(0);
     expect(world.shrines[1].shield).toBe(0);
 
     const ours = armed("charm");
@@ -367,17 +396,19 @@ describe("powers", () => {
     expect(ours.shrines[0].shield).toBeGreaterThan(0);
   });
 
-  it("mochi: leaves a patch behind that slows the other shrine, not its owner", () => {
+  it("mochi: lands as a patch where it was aimed and slows the other shrine, not its owner", () => {
     const world = armed("mochi");
-    stepCarry(world, [use]);
+    stepCarry(world, [{ ...use, ax: 0, ay: -0.5 }]);
+    expect(world.mochi.some((m) => m.ttl > 0)).toBe(false);
+    expect(land(world)).toContain("mochi");
     const patch = world.mochi.find((m) => m.ttl > 0)!;
     expect(patch.owner).toBe(0);
-    expect(patch.y).toBeGreaterThan(world.shrines[0].y);
+    expect(patch.y).toBeCloseTo(-3 - 0.5 * THROW_RANGE, 5);
 
     const speedOn = (who: number) => {
       const copy = unpackCarry(packCarry(world));
       const other = copy.shrines[1 - who];
-      Object.assign(copy.shrines[who], { x: patch.x, y: patch.y, vx: 0, vy: -8, stun: 0 });
+      Object.assign(copy.shrines[who], { x: patch.x, y: patch.y, seg: 1, vx: 0, vy: -8, stun: 0 });
       Object.assign(other, { x: middleAt(courseFor(0), -200), y: -200, seg: 18, stun: 9999 });
       stepCarry(copy, [IDLE]);
       return -copy.shrines[who].vy;

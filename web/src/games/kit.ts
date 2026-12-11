@@ -13,6 +13,11 @@ export interface GameScene<World, Event> {
   event(event: Event): void;
   /** Where a seat's name tag goes on screen, in CSS pixels, or null when it is not shown. */
   tag(seat: number, width: number, height: number): { x: number; y: number } | null;
+  /**
+   * Shows where a power being pulled back would fly: (`x`, `y`) is the aim in [-1, 1], both 0
+   * while the pull is too short to count. Null when nothing is being pulled.
+   */
+  aim?(pull: { x: number; y: number } | null): void;
   dispose(): void;
 }
 
@@ -28,6 +33,8 @@ export interface Hud {
   meter?: number;
   /** The name of the power this phone's side is holding; shows the second button. */
   item?: string;
+  /** Set when that power is thrown by pulling its button back and letting go: the words that say so. */
+  pull?: string;
   /** How far along a race everyone is, from 0 to 1, in games that are one. */
   race?: { us: number; rival: number; chaser: number };
 }

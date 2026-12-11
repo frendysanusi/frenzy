@@ -120,3 +120,38 @@ test("each stage is a different place", async ({ browser }) => {
   await expect(page.locator(".osh-card")).toContainText("Kalah 0–3", { timeout: 15_000 });
   expect(errors).toEqual([]);
 });
+
+test("a power is pulled back like a sling and thrown when let go", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const { page, errors } = await open(browser, "Ana", newCode());
+  await page.locator(".card-open", { hasText: "Mikoshi" }).click();
+  // Two bots carry with us: they know the way to the gift boxes.
+  await sheet(page).getByRole("button", { name: "Tambah bot" }).click();
+  await sheet(page).getByRole("button", { name: "Tambah bot" }).click();
+  await sheet(page).getByRole("group", { name: "Lawan" }).getByRole("button", { name: "Santai" }).click();
+  await sheet(page).getByRole("button", { name: "Mulai" }).click();
+  await expect(page.locator(".osh-clock")).toBeVisible();
+  await page.keyboard.down("ArrowUp");
+
+  // Powers that work at once are used up with a tap, until the team holds one that is thrown.
+  const power = page.locator(".osh-use");
+  await expect(async () => {
+    await expect(power).toBeVisible({ timeout: 30_000 });
+    if (!(await power.locator("small").count())) await power.click({ timeout: 1000 });
+    await expect(power.locator("small")).toHaveText("Tarik & lepas", { timeout: 500 });
+  }).toPass({ timeout: 70_000 });
+  const box = (await power.boundingBox())!;
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x - 12, y + 50, { steps: 4 });
+  await page.mouse.move(x - 18, y + 95, { steps: 4 });
+  await page.waitForTimeout(150);
+  await shot(page, "mikoshi-aim");
+  await page.mouse.up();
+  // Let go, and the power has left our hands.
+  await expect(power).toHaveCount(0, { timeout: 5000 });
+  await page.waitForTimeout(700);
+  await shot(page, "mikoshi-thrown");
+  expect(errors).toEqual([]);
+});

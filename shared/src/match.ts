@@ -20,21 +20,31 @@ export interface Input {
   dash: boolean;
   /** The second button, in games that have one: use the power held. */
   use?: boolean;
+  /** Where a thrown power is aimed, in [-1, 1] on each axis; both 0 leaves the aim to the game. */
+  ax?: number;
+  ay?: number;
 }
 
 export const IDLE: Input = { x: 0, y: 0, dash: false };
 
 /** How many numbers one packed input takes. */
-export const INPUT_SIZE = 4;
+export const INPUT_SIZE = 6;
 
-/** Inputs travel as [x, y, dash, use] with the axes in hundredths, so both sides step with identical values. */
-export const packInput = (input: Input) => [Math.round(input.x * 100), Math.round(input.y * 100), input.dash ? 1 : 0, input.use ? 1 : 0];
+/** Inputs travel as [x, y, dash, use, ax, ay] with the axes in hundredths, so both sides step with identical values. */
+export const packInput = (input: Input) => [
+  Math.round(input.x * 100),
+  Math.round(input.y * 100),
+  input.dash ? 1 : 0,
+  input.use ? 1 : 0,
+  Math.round((input.ax ?? 0) * 100),
+  Math.round((input.ay ?? 0) * 100),
+];
 
 /** Reads an input from a phone, trusting nothing about it. */
 export function unpackInput(packed: unknown, at = 0): Input {
   const list = Array.isArray(packed) ? packed : [];
   const axis = (value: unknown) => (Number.isFinite(value) ? Math.max(-100, Math.min(100, value as number)) / 100 : 0);
-  return { x: axis(list[at]), y: axis(list[at + 1]), dash: list[at + 2] === 1, use: list[at + 3] === 1 };
+  return { x: axis(list[at]), y: axis(list[at + 1]), dash: list[at + 2] === 1, use: list[at + 3] === 1, ax: axis(list[at + 4]), ay: axis(list[at + 5]) };
 }
 
 /** A repeatable value in [-1, 1], so rules and bots can vary without the server needing randomness. */

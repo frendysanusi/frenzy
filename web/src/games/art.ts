@@ -16,6 +16,7 @@ import {
   Points,
   PointsMaterial,
   SRGBColorSpace,
+  ShaderMaterial,
   type Scene,
   SphereGeometry,
   type Texture,
@@ -131,8 +132,10 @@ export const lanternPaper = () =>
     }),
   });
 
-export function createRenderer(canvas: HTMLCanvasElement) {
+/** `shadows` lets lights cast real shadows, for scenes that set them up. */
+export function createRenderer(canvas: HTMLCanvasElement, shadows = false) {
   const renderer = new WebGLRenderer({ canvas, antialias: true });
+  renderer.shadowMap.enabled = shadows;
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.toneMapping = ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.15;
@@ -215,6 +218,92 @@ export function createSparks(glow: Texture) {
       }
       shape.attributes.position.needsUpdate = true;
       shape.attributes.color.needsUpdate = true;
+    },
+  };
+}
+
+const PUFFS = 260;
+
+/**
+ * A pool of soft puffs that swell and fade: dust, smoke, splashes, petals. Unlike sparks they do
+ * not glow, and each has its own size. Add `points` to the scene, and call `fit` when the view changes.
+ */
+export function createPuffs(glow: Texture) {
+  const spots = new Float32Array(PUFFS * 3).fill(-999);
+  const tints = new Float32Array(PUFFS * 3);
+  /** Size in world units, then opacity. */
+  const looks = new Float32Array(PUFFS * 2);
+  const moves = new Float32Array(PUFFS * 3);
+  /** Per puff: age, life, first size, growth per second, first opacity, pull of gravity. */
+  const facts = new Float32Array(PUFFS * 6);
+  const shape = new BufferGeometry();
+  shape.setAttribute("position", new BufferAttribute(spots, 3));
+  shape.setAttribute("tint", new BufferAttribute(tints, 3));
+  shape.setAttribute("look", new BufferAttribute(looks, 2));
+  const material = new ShaderMaterial({
+    uniforms: { map: { value: glow }, scale: { value: 600 } },
+    vertexShader: `
+      attribute vec3 tint;
+      attribute vec2 look;
+      uniform float scale;
+      varying vec3 vTint;
+      varying float vAlpha;
+      void main() {
+        vTint = tint;
+        vAlpha = look.y;
+        vec4 seen = modelViewMatrix * vec4(position, 1.0);
+        gl_Position = projectionMatrix * seen;
+        gl_PointSize = look.x * scale / -seen.z;
+      }`,
+    fragmentShader: `
+      uniform sampler2D map;
+      varying vec3 vTint;
+      varying float vAlpha;
+      void main() {
+        gl_FragColor = vec4(vTint, texture2D(map, gl_PointCoord).a * vAlpha);
+        #include <colorspace_fragment>
+      }`,
+    transparent: true,
+    depthWrite: false,
+  });
+  const points = new Points(shape, material);
+  points.frustumCulled = false;
+  let next = 0;
+  const tint = new Color();
+
+  return {
+    points,
+    /** `height` is the canvas height in device pixels and `fov` the camera's, so sizes are in world units. */
+    fit(height: number, fov: number) {
+      material.uniforms.scale.value = height / (2 * Math.tan((fov * Math.PI) / 360));
+    },
+    /** One puff at a spot, moving at (`vx`, `vy`, `vz`). `grow` is how much wider it gets a second; `weight` how hard it falls. */
+    puff(x: number, y: number, z: number, color: string, size: number, life: number, vx = 0, vy = 0, vz = 0, grow = 0, opacity = 0.6, weight = 0) {
+      const i = next++ % PUFFS;
+      tint.set(color);
+      spots.set([x, y, z], i * 3);
+      moves.set([vx, vy, vz], i * 3);
+      tints.set([tint.r, tint.g, tint.b], i * 3);
+      facts.set([0, life, size, grow, opacity, weight], i * 6);
+    },
+    update(dt: number) {
+      for (let i = 0; i < PUFFS; i++) {
+        const [age, life, size, grow, opacity, weight] = facts.subarray(i * 6, i * 6 + 6);
+        if (age >= life) continue;
+        const now = (facts[i * 6] = age + dt);
+        if (now >= life) {
+          spots[i * 3 + 1] = -999;
+          looks[i * 2 + 1] = 0;
+          continue;
+        }
+        moves[i * 3 + 1] -= weight * dt;
+        for (let k = 0; k < 3; k++) spots[i * 3 + k] += moves[i * 3 + k] * dt;
+        // It fades in over its first tenth, so nothing pops into view, then out.
+        const part = now / life;
+        looks[i * 2] = size + grow * now;
+        looks[i * 2 + 1] = opacity * Math.min(part * 10, 1) * (1 - part);
+      }
+      for (const name of ["position", "tint", "look"]) shape.attributes[name].needsUpdate = true;
     },
   };
 }

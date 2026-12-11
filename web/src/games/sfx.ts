@@ -125,7 +125,7 @@ export function playFanfare() {
   [523, 659, 784, 1047].forEach((pitch, i) => note(pitch, i * 0.11, 0.32, 0.2, "triangle"));
 }
 
-/** A rising whoosh for a rocket leaving. */
+/** A rising whoosh for a power being thrown. */
 export function playWhoosh() {
   if (audio?.state !== "running") return;
   const now = audio.currentTime;
@@ -141,7 +141,7 @@ export function playWhoosh() {
   tone.stop(now + 0.42);
 }
 
-/** A rocket landing: a hard thump with a crackle after it. */
+/** A firework going off: a hard thump with a crackle after it. */
 export function playBoom() {
   if (audio?.state !== "running") return;
   playBump(1);

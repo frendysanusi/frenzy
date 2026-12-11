@@ -400,7 +400,9 @@ p.osh.osh-note { display: grid; place-content: center; border-radius: 0; }
   background: linear-gradient(#ffe27a, #f5b82e); color: #2a1a1a; font: 700 15px var(--display);
   box-shadow: 0 0 26px #ffd23f99, inset 0 2px 0 #ffffff88; animation: osh-pop .35s var(--spring);
 }
-.osh-use:active { scale: .92; }
+.osh-use { z-index: 1; display: grid; place-content: center; gap: 2px; transition: translate .35s var(--spring); }
+.osh-use:active { scale: .92; transition: none; }
+.osh-use small { font-size: 10px; line-height: 1.1; font-weight: 600; opacity: .75; }
 .osh-race {
   position: absolute; right: 18px; top: 150px; bottom: 250px; width: 8px; border-radius: 99px;
   background: #0b091480; border: 1px solid #ffffff66; pointer-events: none;
