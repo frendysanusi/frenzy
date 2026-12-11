@@ -48,12 +48,12 @@ export const GAMES: Game[] = [
     accent2: "#ff8a1f",
     status: "ready",
     blurb: {
-      id: "Senggol semua daruma lain sampai jatuh dari arena yang terus mengecil.",
-      en: "Bump every other daruma off a ring that keeps shrinking.",
+      id: "Sumo gasing daruma: hantam lawan keluar ring, atau bertahan dan pentalkan mereka.",
+      en: "A sumo of spinning daruma tops: knock the others out of the ring, or dig in and throw them back.",
     },
     steps: {
-      id: ["Geser untuk menggelinding.", "Ketuk untuk dash dan menyenggol lawan.", "Jangan jatuh. Yang terakhir bertahan menang."],
-      en: ["Drag to roll.", "Tap to dash and bump the others.", "Don't fall off. The last one standing wins."],
+      id: ["Geser untuk bergerak. Tahan Serang lalu lepas: makin lama, makin kencang.", "Tahan Bertahan saat diserang supaya lawan terpental.", "Tiga ring: diam, berputar, lalu miring. Yang terakhir di ring menang."],
+      en: ["Drag to move. Hold Charge and let go: the longer, the harder.", "Hold Guard when they come at you, and they are thrown back.", "Three rings: still, spinning, then tilting. The last one in the ring wins."],
     },
   },
   {

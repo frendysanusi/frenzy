@@ -125,9 +125,15 @@ test("one person plays against a bot, by touch", async ({ browser }) => {
   await page.mouse.up();
   await expect(page.locator(".osh-stick")).toBeHidden();
 
-  // After a dash the button is off until the dash has recharged.
-  await page.locator(".osh-dash").dispatchEvent("pointerdown");
-  await expect(page.locator(".osh-dash")).toBeDisabled();
+  // Held, the button winds a launch up; let go, it goes, and the button is off until it has rested.
+  const charge = (await page.locator(".osh-dash").boundingBox())!;
+  await page.mouse.move(charge.x + charge.width / 2, charge.y + charge.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(500);
+  await expect(page.locator(".osh-dash")).toHaveAttribute("aria-disabled", "false");
+  await shot(page, "oshikura-winding-up");
+  await page.mouse.up();
+  await expect(page.locator(".osh-dash")).toHaveAttribute("aria-disabled", "true");
   expect(errors).toEqual([]);
 });
 
@@ -141,7 +147,7 @@ test("it also fits a laptop, with the keyboard", async ({ browser }) => {
   await expect(page.locator(".osh-clock")).toBeVisible({ timeout: 10_000 });
   await page.keyboard.down("KeyW");
   await page.keyboard.press("Space");
-  await expect(page.locator(".osh-dash")).toBeDisabled();
+  await expect(page.locator(".osh-dash")).toHaveAttribute("aria-disabled", "true");
   await page.waitForTimeout(500);
   await shot(page, "oshikura-desktop");
 });
@@ -207,4 +213,37 @@ test("the host picks how many bots there are and how good each one is", async ({
   await expect(page.locator(".osh-clock")).toBeVisible();
   await page.waitForTimeout(1500);
   await shot(page, "oshikura-four-dolls");
+});
+
+test("each round is fought on a different ring, and a guard is held and runs down", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const { page, errors } = await open(browser, "Ana", newCode());
+  await page.locator(".card-open", { hasText: "Oshikura" }).click();
+  // Against the gentlest bot, which will not end a round before we have looked at it.
+  await page.locator(".bot").getByRole("button", { name: "Santai" }).click();
+  await page.getByRole("button", { name: "Mulai" }).click();
+  const level = () => page.locator(".osh-meter i").evaluate((el) => Number.parseFloat(getComputedStyle(el).getPropertyValue("--level")));
+
+  for (const [i, place] of ["Dohyō", "Dohyō Berputar", "Dohyō Miring"].entries()) {
+    await expect(page.locator(".osh-place")).toHaveText(`Ronde ${i + 1}/3 · ${place}`, { timeout: 30_000 });
+    await expect(page.locator(".osh-clock")).toBeVisible({ timeout: 10_000 });
+    if (i === 0) {
+      // Holding the guard spends it. This is done at once, while the bot is still across the ring:
+      // a bot that charges a guard is thrown back, sometimes out, and that would end the round.
+      await expect.poll(level).toBe(1);
+      const guard = (await page.locator(".osh-use").boundingBox())!;
+      await page.mouse.move(guard.x + guard.width / 2, guard.y + guard.height / 2);
+      await page.mouse.down();
+      await expect.poll(level).toBeLessThan(0.6);
+      await shot(page, "oshikura-guard");
+      await page.mouse.up();
+    }
+    await page.waitForTimeout(i ? 2000 : 300);
+    await shot(page, `oshikura-ring-${i + 1}`);
+    // Rolling off the edge ends the round.
+    await page.keyboard.down("ArrowRight");
+    await expect(page.locator(".osh-card")).toBeVisible({ timeout: 30_000 });
+    await page.keyboard.up("ArrowRight");
+  }
+  expect(errors).toEqual([]);
 });

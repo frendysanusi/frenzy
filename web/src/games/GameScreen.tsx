@@ -40,6 +40,8 @@ export function GameScreen<World, Event>({ kit, room, me, t }: Props<World, Even
   const tags = useRef<(HTMLSpanElement | null)[]>([]);
   const delay = useRef(0);
   const dashNow = useRef(false);
+  /** The action button is being held down, for games where holding it matters. */
+  const dashHeld = useRef(false);
   /** The power button being pulled back like a sling: where the pull started and the aim it gives so far. */
   const pull = useRef<{ id: number; x: number; y: number; ax: number; ay: number } | null>(null);
   /** The aim of a power let go since the last tick. */
@@ -121,18 +123,22 @@ export function GameScreen<World, Event>({ kit, room, me, t }: Props<World, Even
     const read = (): Input => {
       let [x, y] = [thumb.dx, thumb.dy];
       for (const key of held) [x, y] = [x + (KEYS[key]?.[0] ?? 0), y + (KEYS[key]?.[1] ?? 0)];
-      const dash = dashNow.current || held.has("Space");
+      const dash = dashNow.current || dashHeld.current || held.has("Space");
       // A key throws without an aim, which the game then takes for itself.
       const shot = thrown.current ?? (held.has("KeyE") || held.has("Enter") ? { x: 0, y: 0 } : null);
       [dashNow.current, thrown.current] = [false, null];
-      return { x: Math.max(-1, Math.min(1, x)), y: Math.max(-1, Math.min(1, y)), dash, use: !!shot, ax: shot?.x ?? 0, ay: shot?.y ?? 0 };
+      return { x: Math.max(-1, Math.min(1, x)), y: Math.max(-1, Math.min(1, y)), dash, use: !!shot || (!!kit.holdUse && !!pull.current), ax: shot?.x ?? 0, ay: shot?.y ?? 0 };
     };
 
     const onKey = (e: KeyboardEvent) => {
       if (!(e.code in KEYS) && !["Space", "KeyE", "Enter"].includes(e.code)) return;
       e.preventDefault();
-      if (e.type === "keydown") held.add(e.code);
-      else held.delete(e.code);
+      if (e.type === "keyup") return void held.delete(e.code);
+      held.add(e.code);
+      // A key tapped between two ticks still counts once.
+      if (e.repeat) return;
+      if (e.code === "Space") dashNow.current = true;
+      else if (e.code === "KeyE" || e.code === "Enter") thrown.current ??= { x: 0, y: 0 };
     };
     const showStick = (on: boolean) => {
       if (!stick.current) return;
@@ -168,6 +174,7 @@ export function GameScreen<World, Event>({ kit, room, me, t }: Props<World, Even
     };
     const onHide = () => {
       held.clear();
+      [dashHeld.current, pull.current] = [false, null];
       thumb = { ...thumb, id: -1, dx: 0, dy: 0 };
       showStick(false);
     };
@@ -308,7 +315,7 @@ export function GameScreen<World, Event>({ kit, room, me, t }: Props<World, Even
               {kit.place && ` · ${kit.place(info.round, t)}`}
             </p>
             <p className="osh-count" key={hud.seconds}>
-              {hud.seconds || g.go}
+              {hud.seconds || text.go || g.go}
             </p>
             <p className="osh-note">{mine < 0 ? g.watching : matchMedia("(pointer: coarse)").matches ? text.hintTouch : text.hintKeys}</p>
           </>
@@ -378,7 +385,7 @@ export function GameScreen<World, Event>({ kit, room, me, t }: Props<World, Even
             const length = Math.hypot(dx, dy);
             const scale = length < 14 ? 0 : 1 / Math.max(length, PULL_REACH);
             [held.ax, held.ay] = [-dx * scale, -dy * scale];
-            const slack = Math.min(1, PULL_REACH / (length || 1));
+            const slack = kit.holdUse ? 0 : Math.min(1, PULL_REACH / (length || 1));
             e.currentTarget.style.translate = `${dx * slack}px ${dy * slack}px`;
           }}
           onPointerUp={(e) => {
@@ -400,8 +407,14 @@ export function GameScreen<World, Event>({ kit, room, me, t }: Props<World, Even
         <button
           type="button"
           className="osh-dash"
-          disabled={phase !== "play" || !hud.ready}
-          onPointerDown={() => (dashNow.current = true)}
+          // Not `disabled`: a disabled button swallows the finger lifting, and holding it would never end.
+          aria-disabled={phase !== "play" || !hud.ready}
+          onPointerDown={(e) => {
+            e.currentTarget.setPointerCapture(e.pointerId);
+            [dashNow.current, dashHeld.current] = [true, true];
+          }}
+          onPointerUp={() => (dashHeld.current = false)}
+          onPointerCancel={() => (dashHeld.current = false)}
         >
           {text.action}
         </button>

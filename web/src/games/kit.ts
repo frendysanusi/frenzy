@@ -44,6 +44,8 @@ export interface GameKit<World, Event> {
   /** The game's id in the catalogue; the screen is styled by it. */
   id: string;
   rules: MatchRules<World, Event>;
+  /** The second button works for as long as it is held, instead of once when it is let go. */
+  holdUse?: boolean;
   /** Everyone shares one score. */
   coop: boolean;
   /** Address of the looping music. */
@@ -55,7 +57,7 @@ export interface GameKit<World, Event> {
   /** Makes a function called every frame, for sounds that come from the world changing. */
   watch?(): (world: World, me: number, sound: boolean) => void;
   hud(world: World, me: number, t: Text): Hud;
-  text(t: Text): { scene: string; action: string; hintTouch: string; hintKeys: string; meter?: string };
+  text(t: Text): { scene: string; action: string; hintTouch: string; hintKeys: string; meter?: string; go?: string };
   /** The name of the place a round is played in, in games where each round is somewhere else. */
   place?(round: number, t: Text): string;
   /** In a co-op game, how a result reads: after a round, from the points it gave; at the end, from the total. */

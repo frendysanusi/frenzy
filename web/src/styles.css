@@ -391,8 +391,8 @@ p.osh.osh-note { display: grid; place-content: center; border-radius: 0; }
   background: linear-gradient(#ff7a45, #d8362c); color: #fff; font: 700 20px var(--display);
   box-shadow: 0 0 34px #ff7a4599, inset 0 2px 0 #ffffff55; transition: scale .1s, opacity .2s;
 }
-.osh-dash:active:not(:disabled) { scale: .92; }
-.osh-dash:disabled { opacity: .4; box-shadow: none; }
+.osh-dash:active:not([aria-disabled="true"]) { scale: .92; }
+.osh-dash[aria-disabled="true"] { opacity: .4; box-shadow: none; }
 
 .osh-use {
   position: absolute; right: max(26px, env(safe-area-inset-right)); bottom: calc(max(26px, env(safe-area-inset-bottom)) + 106px);
@@ -414,6 +414,10 @@ p.osh.osh-note { display: grid; place-content: center; border-radius: 0; }
 .osh-race .is-us { background: #ffd23f; width: 24px; height: 24px; }
 .osh-race .is-rival { background: #5b4a8a; }
 .osh-race .is-chaser { background: #c2211c; border-radius: 5px; rotate: 45deg; }
+
+/* Oshikura's second button is the guard: round and blue, beside its meter. */
+.osh[data-game="oshikura"] .osh-use { border-radius: 50%; background: linear-gradient(#9fd8ff, #3b82f6); color: #fff; box-shadow: 0 0 26px #3b82f699, inset 0 2px 0 #ffffff88; animation: none; }
+.osh[data-game="oshikura"] .osh-meter i { background: linear-gradient(90deg, #6cc0ff calc(var(--level) * 100%), #ffffff33 0); }
 
 /* Mikoshi wears paper talismans instead of Oshikura's night-sky pills. */
 .osh[data-game="mikoshi"] { background: #27356f; }

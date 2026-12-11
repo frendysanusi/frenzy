@@ -114,11 +114,11 @@ No personal data beyond a display name, which stays in the browser.
 
 ### Oshikura
 
-Everyone is a daruma doll on a floating ring at night. Roll and dash to bump the others off while the ring shrinks. Named after *oshikura manjū*, a Japanese children's pushing game.
+A sumo of spinning tops. Everyone is a daruma doll riding a top on a floating ring. Hold the charge button to wind up and let go to launch: a hard hit sends the other reeling, far. Hold the guard button to dig in: a charge into a guard is thrown back. The guard runs down, so it has to be timed. Each of the three rounds is on a different ring, each harder: a still ring, a spinning drum with three bumpers that flings everyone outward, and a dish that tilts further and further. Every ring also shrinks. Named after *oshikura manjū*, a Japanese children's pushing game.
 
 - 2 to 5 players; one person alone plays a bot.
 - Three rounds of up to 60 seconds. Each round you score one point for every player you outlasted; the highest total wins.
-- Phone: drag anywhere to steer, tap to dash. Laptop: arrow keys or WASD, Space to dash.
+- Phone: drag anywhere to steer, hold and release the charge button, hold the guard button. Laptop: arrow keys or WASD, hold and release Space to charge, hold E to guard.
 - Portrait on phones; laptops and landscape also fit.
 
 Not built yet: sound, and something to do after being knocked out.
