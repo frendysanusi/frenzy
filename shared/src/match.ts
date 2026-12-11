@@ -29,6 +29,9 @@ export interface Input {
 
 export const IDLE: Input = { x: 0, y: 0, dash: false };
 
+/** The highest number a tapped thing can have. */
+export const PICK_MAX = 4095;
+
 /** How many numbers one packed input takes. */
 export const INPUT_SIZE = 7;
 
@@ -47,7 +50,7 @@ export const packInput = (input: Input) => [
 export function unpackInput(packed: unknown, at = 0): Input {
   const list = Array.isArray(packed) ? packed : [];
   const axis = (value: unknown) => (Number.isFinite(value) ? Math.max(-100, Math.min(100, value as number)) / 100 : 0);
-  return { x: axis(list[at]), y: axis(list[at + 1]), dash: list[at + 2] === 1, use: list[at + 3] === 1, ax: axis(list[at + 4]), ay: axis(list[at + 5]), pick: Number.isInteger(list[at + 6]) ? Math.max(0, Math.min(255, list[at + 6])) : 0 };
+  return { x: axis(list[at]), y: axis(list[at + 1]), dash: list[at + 2] === 1, use: list[at + 3] === 1, ax: axis(list[at + 4]), ay: axis(list[at + 5]), pick: Number.isInteger(list[at + 6]) ? Math.max(0, Math.min(PICK_MAX, list[at + 6])) : 0 };
 }
 
 /** A repeatable value in [-1, 1], so rules and bots can vary without the server needing randomness. */
@@ -63,6 +66,8 @@ export function waver(a: number, b: number) {
 export interface MatchRules<World, Event> {
   /** How many rounds a match has, when it is not the usual `ROUNDS`. */
   rounds?: number;
+  /** How long a finished round's result stays up, in ticks, when the game has something to show first. */
+  endTicks?(world: World): number;
   /** The longest a round may last, in ticks. */
   roundTicks: number;
   /** `rival` is the level of the game's own opponent, in games that have one. */

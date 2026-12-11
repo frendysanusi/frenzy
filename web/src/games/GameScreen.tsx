@@ -1,4 +1,4 @@
-import { IDLE, type Input, type MatchInfo, type MatchSnap, type Phase, ROUNDS, TICK_RATE } from "@frenzy/shared";
+import { IDLE, type Input, type MatchInfo, type MatchSnap, type Phase, ROUNDS, ROUND_END_TICKS, TICK_RATE } from "@frenzy/shared";
 import type { Room } from "@colyseus/sdk";
 import { useEffect, useRef, useState } from "react";
 import type { Text } from "../lib/i18n";
@@ -73,20 +73,19 @@ export function GameScreen<World, Event>({ kit, room, me, t }: Props<World, Even
   // which a player who did not press Start has not made yet, so it also waits for one.
   useEffect(() => {
     if (!sound) return;
-    const music = new Audio(kit.music);
-    music.loop = true;
-    music.volume = 0.45;
+    const music = kit.music ? new Audio(kit.music) : null;
+    if (music) [music.loop, music.volume] = [true, 0.45];
     const play = () => {
       unlockSound();
-      void music.play().catch(() => {});
+      void music?.play().catch(() => {});
     };
-    const quiet = () => (document.hidden ? music.pause() : play());
+    const quiet = () => (document.hidden ? music?.pause() : play());
     play();
     addEventListener("pointerdown", play);
     addEventListener("keydown", play);
     document.addEventListener("visibilitychange", quiet);
     return () => {
-      music.pause();
+      music?.pause();
       removeEventListener("pointerdown", play);
       removeEventListener("keydown", play);
       document.removeEventListener("visibilitychange", quiet);
@@ -254,6 +253,8 @@ export function GameScreen<World, Event>({ kit, room, me, t }: Props<World, Even
   const { phase } = hud;
   const round = (info?.round ?? 0) + 1;
   const rounds = kit.rules.rounds ?? ROUNDS;
+  // A game that has something to show when a round ends holds the result back until its last seconds.
+  const showing = phase === "roundEnd" && !!kit.rules.endTicks && hud.seconds > Math.ceil(ROUND_END_TICKS / TICK_RATE);
   const all = seats.map((seat, i) => ({
     ...seat,
     i,
@@ -275,7 +276,7 @@ export function GameScreen<World, Event>({ kit, room, me, t }: Props<World, Even
 
       <header className="osh-top">
         <span className="osh-pill">{g.round(round, rounds)}</span>
-        {phase === "play" && <span className="osh-pill osh-clock">{hud.seconds}</span>}
+        {phase === "play" && <span className={`osh-pill osh-clock${hud.alarm ? " is-late" : ""}`}>{hud.seconds}</span>}
         <span className={`osh-pill osh-delay is-${connection}`} title={g.delay}>
           {hud.delay} ms
         </span>
@@ -327,8 +328,13 @@ export function GameScreen<World, Event>({ kit, room, me, t }: Props<World, Even
             <p className="osh-note">{mine < 0 ? g.watching : matchMedia("(pointer: coarse)").matches ? text.hintTouch : text.hintKeys}</p>
           </>
         )}
-        {phase === "play" && hud.note && <p className="osh-note">{hud.note}</p>}
-        {info && (phase === "roundEnd" || phase === "podium") && (
+        {phase === "play" && !!hud.alarm && (
+          <p className="osh-alarm" key={hud.alarm} aria-hidden="true">
+            {hud.alarm}
+          </p>
+        )}
+        {(phase === "play" || showing) && hud.note && <p className="osh-note">{hud.note}</p>}
+        {info && (phase === "podium" || (phase === "roundEnd" && !showing)) && (
           <div className="osh-card">
             <h2>{phase === "podium" ? g.final : g.roundDone(round)}</h2>
             {kit.coop && (

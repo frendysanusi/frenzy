@@ -147,13 +147,17 @@ Not built yet: a two-human-team mode for four or five players, a bridge with no 
 
 ### Spot the Difference
 
-Two copies of a small 3D island, side by side or stacked, seen through one camera. Ten things differ between them. Shown as "Cari Bedanya" in Indonesian.
+Two copies of a miniature 3D city, side by side or stacked, seen through one camera. Ten things differ between them. Shown as "Cari Bedanya" in Indonesian.
 
 - For 1 to 5 people, each for themselves. No bots.
-- Drag to turn the view all the way round, pinch or use the wheel to zoom, tap a difference in either copy.
-- The first to tap a difference takes its points and it is marked for everyone. A wrong tap stops that player's taps for 2 seconds.
-- Points by difficulty: missing 1, colour 2, size 3, turned 3, and 2 more on a small thing. The value shows only once it is found.
-- Five stages of 90 seconds, each a fuller place with subtler differences: beach, village, city, night market, snow. The place and its differences are drawn afresh every match.
+- The city is modelled on Jakarta: a street grid of about twenty blocks with towers, old-town shops, parks, cafés, markets, kampung houses, car parks and a harbour, and roughly 400 things in all, down to chairs, rooftop tanks and people.
+- Drag to turn the view all the way round; pinch or use the wheel to zoom toward a spot; two fingers or WASD slide the view. The view glides to where it is sent.
+- Tap a difference in either copy. The first to tap it takes its points and it is marked for everyone. A wrong tap stops that player's taps for 2 seconds.
+- Kinds and points: missing 1, colour 2, size 3, turned 3, moved 3, and 2 more on a small thing. The value shows only once it is found.
+- Five stages of 90 seconds, each harder: more differences on small things, and more of them slight (a near shade, a little bigger, barely moved). The stages are Kota Tua, Monas, Bundaran HI, Sunda Kelapa and Pasar Malam. How hard a stage is is never shown.
+- A stage is not meant to be finished: the clock is expected to run out first.
+- In the last 15 seconds the clock turns red, a count is shown and it ticks aloud.
+- When time runs out, the view goes to each difference nobody found, close, and rings it, before the standings appear.
 - The standings so far are shown after every stage, and the final result after the fifth.
+- There is no music. Sounds mark a stage starting, a find (your own and someone else's differ), a wrong tap, the last seconds, time running out, and each missed difference being shown.
 - Not built yet: teams, more than five players, hints.
-

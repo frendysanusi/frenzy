@@ -161,3 +161,59 @@ export function playRumble() {
   for (let i = 0; i < 6; i++) note(58 + (i % 2) * 9, i * 0.16, 0.22, 0.3, "sawtooth");
 }
 
+
+/** A find: a bright rising run, longer the more it was worth. `mine` is brighter; someone else's is a softer pair of notes. */
+export function playFind(worth: number, mine: boolean) {
+  if (audio?.state !== "running") return;
+  if (!mine) {
+    note(660, 0, 0.14, 0.1, "triangle");
+    note(880, 0.08, 0.2, 0.1, "triangle");
+    return;
+  }
+  const run = [784, 988, 1175, 1568, 1976].slice(0, Math.max(2, Math.min(worth, 5)));
+  run.forEach((pitch, i) => note(pitch, i * 0.07, 0.22, 0.16));
+}
+
+/** A wrong tap: a short, low double buzz. */
+export function playBuzz() {
+  if (audio?.state !== "running") return;
+  note(150, 0, 0.14, 0.22, "sawtooth");
+  note(112, 0.13, 0.24, 0.22, "sawtooth");
+}
+
+/** One tick of the clock as time runs short: a woodblock, alternating high and low, sharper in the last seconds. */
+export function playTick(second: number, urgent: boolean) {
+  if (audio?.state !== "running") return;
+  note(second % 2 ? 1250 : 940, 0, 0.05, urgent ? 0.22 : 0.12, "square");
+  if (urgent) note(second % 2 ? 1250 : 940, 0.25, 0.05, 0.12, "square");
+}
+
+/** Time is up: a struck bell with a long tail, and a low note under it. */
+export function playTimeUp() {
+  if (audio?.state !== "running") return;
+  for (const [pitch, level] of [[523, 0.22], [1046, 0.1], [1569, 0.06], [131, 0.2]]) note(pitch, 0, 1.6, level, "sine");
+  note(196, 0.02, 0.5, 0.14, "triangle");
+}
+
+/** One missed difference being shown: a soft swish up to a pluck. */
+export function playShow() {
+  if (audio?.state !== "running") return;
+  const now = audio.currentTime;
+  const tone = audio.createOscillator();
+  const loud = audio.createGain();
+  tone.frequency.setValueAtTime(320, now);
+  tone.frequency.exponentialRampToValueAtTime(880, now + 0.18);
+  loud.gain.setValueAtTime(0.09, now);
+  loud.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+  tone.connect(loud).connect(audio.destination);
+  tone.start(now);
+  tone.stop(now + 0.3);
+  note(1320, 0.2, 0.25, 0.08, "triangle");
+}
+
+/** A stage begins: three even notes and a higher one, like a starter's count. */
+export function playStart() {
+  if (audio?.state !== "running") return;
+  [0, 0.16, 0.32].forEach((at) => note(660, at, 0.1, 0.12, "triangle"));
+  note(990, 0.48, 0.35, 0.16, "triangle");
+}

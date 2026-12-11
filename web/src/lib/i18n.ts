@@ -107,12 +107,14 @@ const id = {
     final: (won: number, lost: number) => `${won > lost ? "Menang" : "Kalah"} ${won}–${lost}`,
   },
   spot: {
-    scene: "Dua pulau untuk dibandingkan",
-    hintTouch: "Geser untuk memutar · cubit untuk zoom · ketuk perbedaannya",
-    hintKeys: "Tarik mouse atau panah untuk memutar · roda untuk zoom · klik perbedaannya",
+    scene: "Dua kota untuk dibandingkan",
+    hintTouch: "Geser untuk memutar · cubit untuk zoom · dua jari untuk menggeser · ketuk perbedaannya",
+    hintKeys: "Tarik mouse untuk memutar · roda untuk zoom · WASD untuk menggeser · klik perbedaannya",
     found: (n: number, of: number) => `Ketemu ${n}/${of}`,
     wrong: (s: number) => `Salah! Tunggu ${s} detik`,
-    places: ["Pantai", "Desa", "Kota", "Pasar Malam", "Salju"],
+    hurry: "Waktu hampir habis!",
+    missed: (n: number) => `Waktu habis! ${n} yang terlewat`,
+    places: ["Kota Tua", "Monas", "Bundaran HI", "Sunda Kelapa", "Pasar Malam"],
   },
 };
 
@@ -221,12 +223,14 @@ const en: Text = {
     final: (won, lost) => `${won > lost ? "Won" : "Lost"} ${won}–${lost}`,
   },
   spot: {
-    scene: "Two islands to compare",
-    hintTouch: "Drag to rotate · pinch to zoom · tap a difference",
-    hintKeys: "Drag the mouse or use arrows to rotate · wheel to zoom · click a difference",
+    scene: "Two cities to compare",
+    hintTouch: "Drag to rotate · pinch to zoom · two fingers to slide · tap a difference",
+    hintKeys: "Drag the mouse to rotate · wheel to zoom · WASD to slide · click a difference",
     found: (n, of) => `Found ${n}/${of}`,
     wrong: (s) => `Wrong! Wait ${s} s`,
-    places: ["Beach", "Village", "City", "Night Market", "Snow"],
+    hurry: "Time is almost up!",
+    missed: (n) => `Time's up! ${n} missed`,
+    places: ["Kota Tua", "Monas", "Bundaran HI", "Sunda Kelapa", "Night Market"],
   },
 };
 

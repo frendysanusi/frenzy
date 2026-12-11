@@ -24,7 +24,7 @@ Open a room, share the link, play from your phones.
 - Phone-first, with no install and no sign-up
 - Indonesian by default, English available
 
-> **Status:** early. Shared rooms work and three games are playable: Oshikura (a sumo of spinning daruma tops on three different rings) Mikoshi (carry a festival shrine together against a rival shrine, with an oni on your heels) and Spot the Difference (two 3D islands, ten differences, first to tap one scores).
+> **Status:** early. Shared rooms work and three games are playable: Oshikura (a sumo of spinning daruma tops on three different rings) Mikoshi (carry a festival shrine together against a rival shrine, with an oni on your heels) and Spot the Difference (two miniature 3D cities, ten hidden differences, first to tap one scores).
 
 ## Run it
 

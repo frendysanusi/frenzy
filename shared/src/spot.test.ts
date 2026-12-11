@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { GAMES, botChoices } from "./games.ts";
-import { IDLE, TICK_RATE } from "./match.ts";
+import { IDLE, ROUND_END_TICKS, TICK_RATE, packInput, unpackInput } from "./match.ts";
 import { MATCH_RULES } from "./rules.ts";
-import { FINDS, FREEZE_TICKS, ISLAND_R, SHAPES, SPOT, SPOT_STAGES, SPOT_TICKS, createHunt, huntOver, huntPoints, packHunt, placeFor, spotRules, stepHunt, tapInput, unpackHunt } from "./spot.ts";
+import { FINDS, FREEZE_TICKS, ISLAND_R, REVEAL_EACH, SHAPES, SPOT, SPOT_STAGES, SPOT_TICKS, createHunt, heightOf, huntEndTicks, huntOver, huntPoints, missed, packHunt, placeFor, spotRules, stepHunt, tapInput, unpackHunt } from "./spot.ts";
 
 const stages = Array.from({ length: SPOT_STAGES }, (_, stage) => stage);
 /** A thing in the place that is not one of its differences. */
@@ -24,13 +24,30 @@ describe("a place", () => {
     }
   });
 
-  it.each(stages)("stage %i keeps its things on the island and apart", (stage) => {
-    const { things } = placeFor(stage, 7);
-    expect(things.length).toBeGreaterThan(25);
-    things.forEach((a, i) => {
-      expect(Math.hypot(a.x, a.y) + SHAPES[a.shape].r).toBeLessThan(ISLAND_R);
-      for (const b of things.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(SHAPES[a.shape].r + SHAPES[b.shape].r);
-    });
+  it.each(stages)("stage %i is a crowded city: well over a hundred things, on the island, most of them small", (stage) => {
+    const { things, blocks } = placeFor(stage, 7);
+    expect(things.length).toBeGreaterThan(150);
+    expect(blocks.length).toBe(21);
+    for (const thing of things) expect(Math.hypot(thing.x, thing.y) + SHAPES[thing.shape].r).toBeLessThan(ISLAND_R);
+    expect(things.filter((thing) => SHAPES[thing.shape].small).length).toBeGreaterThan(things.length / 2);
+  });
+
+  it.each(stages)("stage %i hides nothing small inside a building", (stage) => {
+    const { things } = placeFor(stage, 11);
+    const buildings = things.filter((thing) => SHAPES[thing.shape].fixed && thing.h < 0.2 && SHAPES[thing.shape].r > 1.3);
+    for (const thing of things.filter((t) => t.shape === "person" || t.shape === "pot" || t.shape === "crate")) {
+      if (thing.h > 0.2 || thing.h === 0) continue;
+      for (const b of buildings) expect(Math.hypot(thing.x - b.x, thing.y - b.y)).toBeGreaterThan(SHAPES[b.shape].r * 0.9);
+    }
+  });
+
+  it("stands things on roofs, at the height of the building under them", () => {
+    const { things } = placeFor(2, 7);
+    const towers = things.filter((thing) => thing.shape === "tower");
+    expect(towers.length).toBeGreaterThan(3);
+    const [tower] = towers;
+    expect(heightOf(tower)).toBeCloseTo(SHAPES.tower.tall * tower.floors);
+    expect(things.some((thing) => thing.h > 1 && Math.hypot(thing.x - tower.x, thing.y - tower.y) < 1.2 && thing.h === tower.h + heightOf(tower))).toBe(true);
   });
 
   it("is the same for the same seed and different for another", () => {
@@ -39,18 +56,27 @@ describe("a place", () => {
     expect(picks(5)).not.toBe(picks(6));
   });
 
-  it("is fuller and harder stage by stage: more things, and differences worth more", () => {
-    const worth = (stage: number) => [1, 2, 3, 4, 5, 6].reduce((sum, seed) => sum + placeFor(stage, seed).differences.reduce((s, d) => s + d.points, 0), 0);
-    expect(placeFor(4, 1).things.length).toBeGreaterThan(placeFor(0, 1).things.length);
-    expect(worth(4)).toBeGreaterThan(worth(2));
-    expect(worth(2)).toBeGreaterThan(worth(0));
+  it("is harder stage by stage: more differences on small things, and more of them slight", () => {
+    const seeds = [1, 2, 3, 4, 5, 6, 7, 8];
+    const share = (stage: number, of: (place: ReturnType<typeof placeFor>, d: ReturnType<typeof placeFor>["differences"][number]) => boolean) =>
+      seeds.reduce((sum, seed) => sum + placeFor(stage, seed).differences.filter((d) => of(placeFor(stage, seed), d)).length, 0);
+    const small = (stage: number) => share(stage, (place, d) => SHAPES[place.things[d.thing].shape].small);
+    const slight = (stage: number) => share(stage, (_, d) => d.subtle);
+    expect(small(4)).toBeGreaterThan(small(0));
+    expect(slight(4)).toBeGreaterThan(slight(2));
+    expect(slight(2)).toBeGreaterThan(slight(0));
   });
 
-  it("values a difference by how hard it is: small things and subtle changes are worth more", () => {
+  it("values a difference by how hard it is, and never moves a building aside", () => {
     for (const stage of stages) {
-      for (const d of placeFor(stage, 3).differences) {
-        const small = SHAPES[placeFor(stage, 3).things[d.thing].shape].small ? 2 : 0;
-        expect(d.points).toBe({ gone: 1, color: 2, size: 3, turn: 3 }[d.kind] + small);
+      const place = placeFor(stage, 3);
+      for (const d of place.differences) {
+        const shape = SHAPES[place.things[d.thing].shape];
+        expect(d.points).toBe({ gone: 1, color: 2, size: 3, turn: 3, move: 3 }[d.kind] + (shape.small ? 2 : 0));
+        if (d.kind === "move") {
+          expect(shape.fixed).toBe(false);
+          expect(Math.abs(d.dx) + Math.abs(d.dy)).toBe(1);
+        }
       }
     }
   });
@@ -89,7 +115,13 @@ describe("a tap", () => {
   it("that is not a tap changes nothing", () => {
     const world = createHunt(1, 0, 2);
     expect(stepHunt(world, [IDLE])).toEqual([]);
-    expect(stepHunt(world, [{ ...IDLE, pick: 250 }]).map((e) => e.kind)).toEqual(["miss"]);
+  });
+
+  it("reaches the server whichever thing it was on: every thing's number survives the wire", () => {
+    for (const stage of stages) {
+      const last = placeFor(stage, 9).things.length - 1;
+      expect(unpackInput(packInput(tapInput(last))).pick).toBe(last + 1);
+    }
   });
 });
 
@@ -112,6 +144,19 @@ describe("a stage", () => {
     stepHunt(world, [IDLE]);
     expect(huntOver(world)).toBe(true);
     expect(SPOT_TICKS).toBe(90 * TICK_RATE);
+  });
+
+  it("shows what nobody found before its result: longer the more were missed, and no wait when none were", () => {
+    const world = createHunt(1, 0, 1);
+    expect(missed(world)).toHaveLength(FINDS);
+    const all = huntEndTicks(world);
+    const { differences } = placeFor(0, 1);
+    for (const d of differences.slice(0, 4)) stepHunt(world, [tapInput(d.thing)]);
+    expect(missed(world)).toEqual([4, 5, 6, 7, 8, 9]);
+    expect(all - huntEndTicks(world)).toBe(4 * REVEAL_EACH * TICK_RATE);
+    for (const d of differences.slice(4)) stepHunt(world, [tapInput(d.thing)]);
+    expect(huntEndTicks(world)).toBe(ROUND_END_TICKS);
+    expect(spotRules.endTicks).toBe(huntEndTicks);
   });
 
   it("is made with a new seed each time", () => {

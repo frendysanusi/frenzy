@@ -29,6 +29,8 @@ export interface Hud {
   live?: number[];
   /** Whether this phone's action button does anything right now. */
   ready: boolean;
+  /** Seconds left, while the clock is in its last ones and being counted down. */
+  alarm?: number;
   /** A short line for the middle of the screen, such as "You fell!". */
   note?: string;
   /** A level from 0 to 1 for the meter, in games that have one. */
@@ -52,8 +54,8 @@ export interface GameKit<World, Event> {
   holdUse?: boolean;
   /** Everyone shares one score. */
   coop: boolean;
-  /** Address of the looping music. */
-  music: string;
+  /** Address of the looping music; a game played by ear has none. */
+  music?: string;
   createScene(canvas: HTMLCanvasElement, seats: number, calm: boolean): GameScene<World, Event>;
   /**
    * For a game that is not steered with a stick: its own handling of fingers, mouse and keys on

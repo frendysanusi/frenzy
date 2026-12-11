@@ -372,7 +372,7 @@ describe("the wire format", () => {
     expect(unpackInput([9999, "x", 7, 7])).toEqual({ x: 1, y: 0, dash: false, use: false, ax: 0, ay: 0, pick: 0 });
     expect(unpackInput(packInput({ x: 0, y: 0, dash: false, use: true, ax: -0.4, ay: 0.255 }))).toMatchObject({ ax: -0.4, ay: 0.26 });
     expect(unpackInput(packInput({ x: 0, y: 0, dash: false, pick: 17 })).pick).toBe(17);
-    expect(unpackInput([0, 0, 0, 0, 0, 0, 1e9]).pick).toBe(255);
+    expect(unpackInput([0, 0, 0, 0, 0, 0, 1e9]).pick).toBe(4095);
     expect(unpackInput("nonsense")).toEqual({ ...IDLE, use: false, ax: 0, ay: 0, pick: 0 });
   });
 });

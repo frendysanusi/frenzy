@@ -317,6 +317,14 @@ img.art-obj { width: 82cqw; }
   font: 600 15px var(--display); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
 }
 .osh-clock { min-width: 46px; text-align: center; font-variant-numeric: tabular-nums; }
+.osh-clock.is-late { background: #d8362c; border-color: #fff; color: #fff; animation: osh-late 1s infinite; }
+@keyframes osh-late { 50% { scale: 1.18; } }
+.osh-alarm {
+  margin: 0; font: 700 clamp(110px, 34vw, 220px)/1 var(--display); color: #fff; opacity: .34;
+  text-shadow: 0 0 40px #d8362c; animation: osh-alarm 1s ease-out both;
+}
+@keyframes osh-alarm { from { scale: 1.5; opacity: .7; } }
+@media (prefers-reduced-motion: reduce) { .osh-clock.is-late, .osh-alarm { animation: none; } }
 .osh-delay { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-2); }
 .osh-delay::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--green); }
 .osh-meter {

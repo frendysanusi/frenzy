@@ -166,7 +166,7 @@ export class Match<World, Event> {
   private endRound() {
     this.gained = this.rules.points(this.world);
     this.scores = this.scores.map((score, i) => score + this.gained[i]);
-    this.enter("roundEnd", ROUND_END_TICKS);
+    this.enter("roundEnd", this.rules.endTicks?.(this.world) ?? ROUND_END_TICKS);
     this.announce();
   }
 
